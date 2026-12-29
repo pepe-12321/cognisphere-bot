@@ -1,0 +1,28 @@
+# Configuración mínima del proyecto Supabase (solo lo declarado aquí se
+# empuja con `supabase config push`). La app usa Supabase únicamente para
+# Auth y la tabla `public.profiles`.
+project_id = "cognisphere-bot"
+
+[auth]
+# URLs de retorno:
+#  - recuperación de contraseña (app de escritorio y desarrollo web)
+#  - callback OAuth de Google y GitHub (escritorio y web)
+site_url = "http://localhost:1420"
+additional_redirect_urls = [
+  "cognisphere://auth/reset-password",
+  "http://localhost:1420/reset-password",
+  "cognisphere://auth/callback",
+  "http://localhost:1420/auth/callback",
+]
+
+# Proveedores OAuth. Los Client Secret nunca se guardan en el repositorio:
+# se pasan por entorno al empujar la configuración con `supabase config push`.
+[auth.external.github]
+enabled = true
+client_id = "Ov23liub5uJBrvYT8P4P"
+secret = "env(SUPABASE_AUTH_EXTERNAL_GITHUB_SECRET)"
+
+[auth.external.google]
+enabled = true
+client_id = "646688401177-fs8d5d69la894v3g9isihs9lhnblufpo.apps.googleusercontent.com"
+secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"

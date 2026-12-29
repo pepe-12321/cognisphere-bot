@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-ssr/
+*.local
+
+# Environment (never commit real keys)
+.env
+.env.*
+!.env.example
+cognisphere-secrets.json
+
+# Tauri / Rust
+src-tauri/target/
+src-tauri/gen/schemas/
+src-tauri/gen/android/
+src-tauri/gen/apple/
+
+# Supabase CLI local state
+supabase/.temp/
+
+# Logs & editor
+*.log
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json

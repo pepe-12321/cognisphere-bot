@@ -1,0 +1,205 @@
+import { useRef, useState } from 'react';
+import { ClipboardCopy, Download, FileJson, Upload } from 'lucide-react';
+import {
+  buildAgentTemplate,
+  downloadAgentTemplate,
+  parseAgentTemplate,
+} from '../../lib/agentTemplates';
+import { copyToClipboard } from '../../lib/utils';
+import { useWorkspace } from '../../providers/workspace/WorkspaceProvider';
+import { Button } from '../ui/Button';
+import { Textarea } from '../ui/Field';
+import { useToast } from '../ui/Toast';
+
+export function AgentTemplatesSettings() {
+  const toast = useToast();
+  const { currentAgent, agents, skills, actions } = useWorkspace();
+  const [pasteText, setPasteText] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const activeBot = currentAgent && currentAgent.kind !== 'group' ? currentAgent : null;
+
+  const handleImport = (raw: string) => {
+    setError(null);
+    try {
+      const template = parseAgentTemplate(raw);
+      const taken = new Set(
+        agents
+          .filter((agent) => agent.kind !== 'group')
+          .map((agent) => agent.name.trim().toLocaleLowerCase('es')),
+      );
+      let name = template.name;
+      let counter = 1;
+      while (taken.has(name.toLocaleLowerCase('es'))) {
+        const suffix = counter === 1 ? ' (importado)' : ` (importado ${counter})`;
+        name = `${template.name.slice(0, 48 - suffix.length)}${suffix}`;
+        counter += 1;
+      }
+      const knownSkills = new Map(skills.map((skill) => [skill.name.toLocaleLowerCase('es'), skill.id]));
+      const skillIds: string[] = [];
+      for (const skill of template.skills) {
+        const key = skill.name.toLocaleLowerCase('es');
+        let id = knownSkills.get(key);
+        if (!id) {
+          id = actions.createSkill({
+            name: skill.name,
+            description: skill.description,
+            instructions: skill.instructions,
+            toolNames: skill.toolNames,
+            enabled: true,
+          }) ?? undefined;
+          if (id) knownSkills.set(key, id);
+        }
+        if (id) skillIds.push(id);
+      }
+      const createdId = actions.createAgent({
+        name,
+        description: template.description,
+        systemPrompt: template.systemPrompt,
+        color: template.color,
+        avatar: template.avatar,
+        skillIds,
+      });
+      if (!createdId) {
+        setError('No se pudo crear el bot importado. Revisa el nombre y la plantilla.');
+        return;
+      }
+      setPasteText('');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      toast.success(
+        `Plantilla importada: bot «${name}» creado${skillIds.length ? ` con ${skillIds.length} ${skillIds.length === 1 ? 'habilidad' : 'habilidades'}` : ''}.`,
+      );
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'No se pudo importar la plantilla.');
+    }
+  };
+
+  const handleFile = async (file: File | undefined) => {
+    if (!file) return;
+    setError(null);
+    if (file.size > 512 * 1024) {
+      setError('La plantilla es demasiado grande (máximo 512 KB).');
+      return;
+    }
+    try {
+      handleImport(await file.text());
+    } catch {
+      setError('No se pudo leer el archivo de plantilla.');
+    }
+  };
+
+  const handleExport = () => {
+    if (!activeBot) {
+      toast.error('Selecciona un bot (no un grupo) como agente activo para exportarlo.');
+      return;
+    }
+    const template = buildAgentTemplate(activeBot, skills);
+    downloadAgentTemplate(template);
+    toast.success(`Plantilla de «${activeBot.name}» exportada.`);
+  };
+
+  const handleCopy = async () => {
+    if (!activeBot) {
+      toast.error('Selecciona un bot activo para copiar su plantilla.');
+      return;
+    }
+    const template = buildAgentTemplate(activeBot, skills);
+    const ok = await copyToClipboard(JSON.stringify(template, null, 2));
+    if (ok) toast.success('Plantilla JSON copiada al portapapeles.');
+    else toast.error('No se pudo copiar la plantilla.');
+  };
+
+  return (
+    <section className="overflow-hidden rounded-xl border border-line bg-panel">
+      <div className="flex items-start justify-between gap-4 border-b border-line px-4 py-3.5 sm:px-5">
+        <div className="min-w-0">
+          <h2 className="flex items-center gap-2 text-[13.5px] font-semibold tracking-[-0.012em] text-ink">
+            <span className="text-ink-4">
+              <FileJson className="h-4 w-4" strokeWidth={1.8} />
+            </span>
+            Plantillas de bots
+          </h2>
+          <p className="mt-0.5 text-[12px] leading-relaxed text-ink-3">
+            Exporta la identidad, prompt y habilidades de un bot como JSON, o importa una plantilla
+            para crear una copia local. No incluye conversaciones, memoria aprendida ni credenciales.
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-wrap justify-end gap-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => void handleCopy()}
+            disabled={!activeBot}
+          >
+            <ClipboardCopy className="h-3.5 w-3.5" />
+            Copiar JSON
+          </Button>
+          <Button size="sm" variant="secondary" onClick={handleExport} disabled={!activeBot}>
+            <Download className="h-3.5 w-3.5" />
+            Exportar activo
+          </Button>
+        </div>
+      </div>
+
+      <div className="space-y-3 px-5 py-5 sm:px-6">
+        {error ? (
+          <p
+            role="alert"
+            className="rounded-xl border border-[#4d2b25] bg-danger-soft/60 px-3.5 py-2.5 text-[12px] leading-relaxed text-danger-strong"
+          >
+            {error}
+          </p>
+        ) : null}
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,.cognisphere-bot.json,application/json"
+            className="sr-only"
+            onChange={(event) => void handleFile(event.target.files?.[0])}
+          />
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <Upload className="h-3.5 w-3.5" />
+            Importar desde archivo…
+          </Button>
+          <span className="text-[11.5px] text-ink-4">
+            {activeBot
+              ? `Bot activo para exportar: ${activeBot.name}`
+              : 'Selecciona un bot en el chat para exportar su plantilla.'}
+          </span>
+        </div>
+
+        <Textarea
+          label="O pega aquí una plantilla JSON"
+          value={pasteText}
+          onChange={(event) => setPasteText(event.target.value)}
+          placeholder='{ "format": "cognisphere-agent-template", "version": 1, "name": "Revisor", ... }'
+          rows={4}
+          hint={`${pasteText.length} caracteres`}
+          className="min-h-[100px] font-mono text-[11.5px] leading-relaxed"
+        />
+        <div className="flex justify-end">
+          <Button
+            size="sm"
+            onClick={() => handleImport(pasteText)}
+            disabled={!pasteText.trim()}
+          >
+            <Upload className="h-3.5 w-3.5" />
+            Importar desde texto
+          </Button>
+        </div>
+        <p className="text-[11.5px] leading-relaxed text-ink-4">
+          Las plantillas se procesan solo en tu equipo. Al importar se crea un bot nuevo con nombre
+          único; las habilidades incluidas se reutilizan por nombre o se añaden a tu biblioteca
+          local.
+        </p>
+      </div>
+    </section>
+  );
+}
