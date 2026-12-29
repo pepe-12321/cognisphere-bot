@@ -24,6 +24,9 @@ supabase/.temp/
 # Logs & editor
 *.log
 .DS_Store
+
+# Instaladores descargados de CI (no se versionan)
+releases/
 .idea/
 .vscode/*
 !.vscode/extensions.json

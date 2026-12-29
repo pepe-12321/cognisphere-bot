@@ -155,7 +155,7 @@ los agentes, prompts, conversaciones y mensajes se guardan en tu equipo.
 
 ## Requisitos
 
-- Node.js 20+ y npm.
+- Node.js 22+ y npm.
 - Rust **1.90 o superior** (lo exige `tauri-plugin-deep-link` 2.6) y Cargo.
 - Dependencias del sistema para Tauri 2:
   - **Linux (Debian/Ubuntu)**:

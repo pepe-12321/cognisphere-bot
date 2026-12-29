@@ -9,7 +9,7 @@ Cognisphere Bot se distribuye como aplicación nativa de escritorio para
 | --- | --- | --- |
 | Windows | NSIS `.exe` y MSI `.msi` | `npm run tauri:build` |
 | Linux | `.deb`, `.rpm` y `.AppImage` | `npm run tauri:build` |
-| macOS | `.app`, `.dmg` | `npm run tauri:build` |
+| macOS | `.app`, `.dmg` (universal: Apple Silicon + Intel) | `npm run tauri:build -- --target universal-apple-darwin` |
 
 Cada instalador incluye solo el binario de la app, el frontend compilado y sus
 iconos. **No incluye los datos locales de ningún usuario**: ni bots, ni chats,
@@ -40,7 +40,7 @@ ni rutas de proyecto, ni claves.
 
 ## Compilación local
 
-Requisitos generales: Node 20+, Rust estable y las dependencias de Tauri 2 de
+Requisitos generales: Node 22+, Rust estable y las dependencias de Tauri 2 de
 cada sistema operativo (ver README).
 
 ```bash
@@ -61,9 +61,10 @@ Los artefactos quedan en `src-tauri/target/release/bundle/`.
 ## Integración continua (GitHub Actions)
 
 El workflow [`.github/workflows/release.yml`](../.github/workflows/release.yml)
-compila en `ubuntu-22.04`, `windows-latest` y `macos-latest`, recopila los
-instaladores y los sube como artefactos. Al empujar un tag `v*` crea además un
-borrador de release con todos los instaladores.
+compila en `ubuntu-22.04`, `windows-latest` y `macos-latest` (generando en
+macOS un binario universal `universal-apple-darwin` para Apple Silicon e
+Intel), recopila los instaladores y los sube como artefactos. Al empujar un tag
+`v*` crea además un borrador de release con todos los instaladores.
 
 ## Firma (opcional)
 
