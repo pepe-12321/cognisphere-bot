@@ -59,7 +59,7 @@ export function ChatView({
   onCreateAgent: () => void;
   onOpenProject?: () => void;
 }) {
-  const { currentAgent, agents, activeConversation, actions } = useWorkspace();
+  const { currentAgent, agents, activeConversation, silentTools, actions } = useWorkspace();
   const [input, setInput] = useState('');
   const [focusSignal, setFocusSignal] = useState(0);
   const [replyTargetId, setReplyTargetId] = useState<string | null>(null);
@@ -74,9 +74,20 @@ export function ChatView({
   const toggleReaction = actions.toggleReaction;
 
   const handleResolveTool = useCallback(
-    (assistantMessageId: string, toolCallId: string, decision: ToolDecision) => {
+    (
+      assistantMessageId: string,
+      toolCallId: string,
+      decision: ToolDecision,
+      editedInput?: string,
+    ) => {
       if (!conversationId) return;
-      resolveToolApproval(conversationId, assistantMessageId, toolCallId, decision);
+      resolveToolApproval(
+        conversationId,
+        assistantMessageId,
+        toolCallId,
+        decision,
+        editedInput,
+      );
     },
     [conversationId, resolveToolApproval],
   );
@@ -200,6 +211,7 @@ export function ChatView({
           messages={visibleMessages}
           conversationId={activeConversation.id}
           isThreadView={Boolean(effectiveThreadRootId)}
+          silentTools={currentAgent.silentTools ?? silentTools}
           onResolveTool={handleResolveTool}
           onAnswerQuestion={handleAnswerQuestion}
           onRetry={handleRetry}

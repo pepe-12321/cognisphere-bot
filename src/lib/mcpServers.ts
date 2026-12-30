@@ -2,6 +2,14 @@ import { invokeTauri, isTauri } from './tauri';
 
 export type McpTransport = 'stdio' | 'http';
 export type McpApprovalPolicy = 'always' | 'writes' | 'never';
+export type McpPresetStatus = 'available' | 'requires_key' | 'coming_soon';
+export type McpPresetCategory =
+  | 'Razonamiento y memoria'
+  | 'Búsqueda y datos'
+  | 'Productividad y código'
+  | 'Mensajería'
+  | 'Escritorio'
+  | 'Personalizado';
 
 export interface McpServerPublic {
   id: string;
@@ -53,9 +61,16 @@ export interface McpToolsBundle {
   errors: Array<{ serverId: string; serverName: string; error: string }>;
 }
 
+export interface McpCallImage {
+  mimeType: string;
+  dataUrl: string;
+  alt?: string;
+}
+
 export interface McpCallResult {
   isError: boolean;
   text: string;
+  images?: McpCallImage[];
 }
 
 export interface McpSecretSpec {
@@ -68,6 +83,8 @@ export interface McpServerPreset {
   id: string;
   name: string;
   description: string;
+  category: McpPresetCategory;
+  status?: McpPresetStatus;
   transport: McpTransport;
   command?: string;
   args?: string[];
@@ -76,6 +93,8 @@ export interface McpServerPreset {
   secret?: McpSecretSpec;
   secretLabel?: string;
   secretOptional?: boolean;
+  /** Variables/credenciales que necesitará el preset cuando esté disponible. */
+  plannedFields?: string[];
 }
 
 export const MCP_PRESETS: readonly McpServerPreset[] = [
@@ -84,6 +103,7 @@ export const MCP_PRESETS: readonly McpServerPreset[] = [
     name: 'Playwright MCP',
     description:
       'Navegador controlado por el agente: abrir páginas, clics, formularios, capturas y verificación visual/E2E. Se ejecuta en headless con npx.',
+    category: 'Productividad y código',
     transport: 'stdio',
     command: 'npx',
     args: ['-y', '@playwright/mcp@latest', '--headless'],
@@ -94,6 +114,7 @@ export const MCP_PRESETS: readonly McpServerPreset[] = [
     name: 'GitHub MCP',
     description:
       'Servidor remoto oficial de GitHub: repositorios, issues, pull requests, búsqueda de código y Actions. Requiere un PAT con permisos acordes.',
+    category: 'Productividad y código',
     transport: 'http',
     url: 'https://api.githubcopilot.com/mcp/',
     approvalPolicy: 'writes',
@@ -101,10 +122,23 @@ export const MCP_PRESETS: readonly McpServerPreset[] = [
     secretLabel: 'GitHub Personal Access Token',
   },
   {
+    id: 'github-issues',
+    name: 'GitHub Issues MCP',
+    description:
+      'Enfoque en issues: listar, crear, etiquetar y comentar incidencias en tus repositorios mediante el servidor remoto de GitHub. Requiere un PAT con permisos de issues.',
+    category: 'Productividad y código',
+    transport: 'http',
+    url: 'https://api.githubcopilot.com/mcp/',
+    approvalPolicy: 'writes',
+    secret: { kind: 'header', name: 'Authorization', prefix: 'Bearer ' },
+    secretLabel: 'GitHub Personal Access Token (issues)',
+  },
+  {
     id: 'context7',
     name: 'Context7 MCP',
     description:
       'Documentación actualizada y ejemplos de librerías/frameworks directamente desde Context7. La API key es opcional pero recomendada.',
+    category: 'Búsqueda y datos',
     transport: 'http',
     url: 'https://mcp.context7.com/mcp',
     approvalPolicy: 'writes',
@@ -117,16 +151,31 @@ export const MCP_PRESETS: readonly McpServerPreset[] = [
     name: 'Fetch MCP',
     description:
       'Descarga URLs y convierte páginas HTML a texto legible para investigar documentación o errores. Usa uvx mcp-server-fetch.',
+    category: 'Búsqueda y datos',
     transport: 'stdio',
     command: 'uvx',
     args: ['mcp-server-fetch'],
     approvalPolicy: 'writes',
   },
   {
+    id: 'brave-search',
+    name: 'Brave Search MCP',
+    description:
+      'Búsqueda web y noticias mediante la API de Brave Search. Requiere una API key gratuita o de pago de Brave Search.',
+    category: 'Búsqueda y datos',
+    transport: 'stdio',
+    command: 'npx',
+    args: ['-y', '@modelcontextprotocol/server-brave-search'],
+    approvalPolicy: 'writes',
+    secret: { kind: 'env', name: 'BRAVE_API_KEY' },
+    secretLabel: 'Brave Search API Key',
+  },
+  {
     id: 'memory',
     name: 'Memory MCP',
     description:
       'Memoria persistente en grafo de conocimiento (entidades, relaciones y observaciones) para que los agentes recuerden contexto entre sesiones. Servidor oficial de MCP vía npx.',
+    category: 'Razonamiento y memoria',
     transport: 'stdio',
     command: 'npx',
     args: ['-y', '@modelcontextprotocol/server-memory'],
@@ -137,20 +186,144 @@ export const MCP_PRESETS: readonly McpServerPreset[] = [
     name: 'Sequential Thinking MCP',
     description:
       'Razonamiento estructurado paso a paso con revisión y ramificación de hipótesis. Servidor oficial de MCP vía npx; no modifica archivos ni sistemas.',
+    category: 'Razonamiento y memoria',
     transport: 'stdio',
     command: 'npx',
     args: ['-y', '@modelcontextprotocol/server-sequential-thinking'],
     approvalPolicy: 'never',
   },
   {
+    id: 'postgres',
+    name: 'Postgres MCP',
+    description:
+      'Consulta bases de datos PostgreSQL en solo lectura con un servidor MCP local. Próximamente con configuración guiada de cadena de conexión.',
+    category: 'Búsqueda y datos',
+    status: 'coming_soon',
+    transport: 'stdio',
+    command: 'npx',
+    args: ['-y', '@modelcontextprotocol/server-postgres'],
+    approvalPolicy: 'writes',
+    plannedFields: ['DATABASE_URL'],
+  },
+  {
+    id: 'sqlite',
+    name: 'SQLite MCP',
+    description:
+      'Explora y consulta archivos SQLite locales desde el agente. Próximamente con selector de archivo y consultas de solo lectura.',
+    category: 'Búsqueda y datos',
+    status: 'coming_soon',
+    transport: 'stdio',
+    command: 'uvx',
+    args: ['mcp-server-sqlite'],
+    approvalPolicy: 'writes',
+    plannedFields: ['SQLITE_DB_PATH'],
+  },
+  {
+    id: 'linear',
+    name: 'Linear MCP',
+    description:
+      'Issues, proyectos y ciclos de Linear desde el chat. Próximamente con conexión OAuth nativa.',
+    category: 'Productividad y código',
+    status: 'coming_soon',
+    transport: 'http',
+    url: 'https://mcp.linear.app/mcp',
+    approvalPolicy: 'writes',
+    plannedFields: ['OAuth de Linear'],
+  },
+  {
+    id: 'notion',
+    name: 'Notion MCP',
+    description:
+      'Lee y actualiza páginas y bases de datos de Notion. Próximamente con autorización OAuth integrada.',
+    category: 'Productividad y código',
+    status: 'coming_soon',
+    transport: 'http',
+    url: 'https://mcp.notion.com/mcp',
+    approvalPolicy: 'writes',
+    plannedFields: ['OAuth de Notion'],
+  },
+  {
+    id: 'slack',
+    name: 'Slack MCP',
+    description:
+      'Lee canales y publica mensajes en Slack. Próximamente con configuración guiada de token y equipo.',
+    category: 'Mensajería',
+    status: 'coming_soon',
+    transport: 'stdio',
+    command: 'npx',
+    args: ['-y', '@modelcontextprotocol/server-slack'],
+    approvalPolicy: 'writes',
+    plannedFields: ['SLACK_BOT_TOKEN', 'SLACK_TEAM_ID'],
+  },
+  {
+    id: 'discord',
+    name: 'Discord MCP',
+    description:
+      'Conecta canales de Discord para leer y enviar mensajes. Próximamente con flujo de bot token seguro.',
+    category: 'Mensajería',
+    status: 'coming_soon',
+    transport: 'stdio',
+    command: 'npx',
+    args: ['-y', '@modelcontextprotocol/server-discord'],
+    approvalPolicy: 'writes',
+    plannedFields: ['DISCORD_BOT_TOKEN'],
+  },
+  {
+    id: 'telegram',
+    name: 'Telegram MCP',
+    description:
+      'Puente con bots de Telegram para notificaciones y mensajes. Próximamente con validación de token de BotFather.',
+    category: 'Mensajería',
+    status: 'coming_soon',
+    transport: 'stdio',
+    command: 'npx',
+    args: ['-y', '@modelcontextprotocol/server-telegram'],
+    approvalPolicy: 'writes',
+    plannedFields: ['TELEGRAM_BOT_TOKEN'],
+  },
+  {
+    id: 'computer-use',
+    name: 'Computer Use MCP',
+    description:
+      'Capturas de pantalla y control visual del escritorio vía MCP. Próximamente; la app ya soporta previsualizar imágenes devueltas por servidores MCP.',
+    category: 'Escritorio',
+    status: 'coming_soon',
+    transport: 'http',
+    url: '',
+    approvalPolicy: 'always',
+    plannedFields: ['COMPUTER_USE_MCP_URL', 'Token opcional'],
+  },
+  {
     id: 'custom',
     name: 'Servidor MCP personalizado',
     description:
       'Cualquier servidor MCP por stdio (comando + argumentos + entorno) o Streamable HTTP (URL + cabeceras).',
+    category: 'Personalizado',
     transport: 'stdio',
     approvalPolicy: 'writes',
   },
 ];
+
+export const MCP_CATEGORY_ORDER: McpPresetCategory[] = [
+  'Razonamiento y memoria',
+  'Búsqueda y datos',
+  'Productividad y código',
+  'Mensajería',
+  'Escritorio',
+  'Personalizado',
+];
+
+export const MCP_PRESET_STATUS_LABELS: Record<McpPresetStatus, string> = {
+  available: 'Disponible',
+  requires_key: 'Requiere API Key',
+  coming_soon: 'Próximamente',
+};
+
+export function getMcpPresetStatus(preset: McpServerPreset): McpPresetStatus {
+  if (preset.status) return preset.status;
+  if (preset.secret && !preset.secretOptional) return 'requires_key';
+  return 'available';
+}
 
 export const APPROVAL_POLICY_LABELS: Record<McpApprovalPolicy, string> = {
   writes: 'Lectura auto · escritura pide aprobación',

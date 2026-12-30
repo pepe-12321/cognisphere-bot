@@ -70,6 +70,8 @@ export interface Agent {
   pinned?: boolean;
   /** Oculto de la lista principal de la barra lateral. */
   hidden?: boolean;
+  /** Oculta el panel de herramientas durante la respuesta (solo muestra progreso/errores). */
+  silentTools?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -81,6 +83,8 @@ export interface AgentDraft {
   color: AgentColor;
   avatar?: string;
   skillIds?: string[];
+  /** Modo silencioso de herramientas para este bot; undefined hereda el ajuste global. */
+  silentTools?: boolean;
 }
 
 export interface GroupDraft {
@@ -142,6 +146,12 @@ export interface ToolCall {
   createdAt: string;
   /** Marca las tarjetas generadas por el proveedor simulado sin modelo real. */
   simulated?: boolean;
+  /** Unified diff compacto cuando una herramienta escribe o edita un archivo. */
+  diff?: string;
+  /** Imágenes devueltas por una herramienta MCP (p. ej. Computer Use / capturas). */
+  images?: Array<{ mimeType: string; dataUrl: string; alt?: string }>;
+  /** Plan de ejecución propuesto para aprobaciones complejas (p. ej. OpenCode). */
+  plan?: string[];
   /** Pregunta estructurada de ask_person pendiente o respondida. */
   question?: {
     text: string;
@@ -180,6 +190,8 @@ export interface Conversation {
   messages: Message[];
   createdAt: string;
   updatedAt: string;
+  /** Proyecto/workspace local al que pertenece esta conversación. */
+  projectPath?: string | null;
   /** Sesión persistente de OpenCode asociada a esta conversación. */
   opencodeSessionId?: string;
 }
@@ -195,8 +207,12 @@ export interface UserWorkspace {
   conversations: Conversation[];
   activeAgentId: string | null;
   activeConversationByAgent: Record<string, string | undefined>;
-  /** Carpeta local vinculada por este usuario para las herramientas MCP. */
+  /** Carpeta local vinculada por este usuario para las herramientas MCP (proyecto activo). */
   project?: ProjectRef | null;
+  /** Proyectos/workspaces locales abiertos por el usuario. */
+  projects?: ProjectRef[];
+  /** Ruta del proyecto activo (espejo de `project.path`). */
+  activeProjectPath?: string | null;
   /** Delegar tareas de programación a OpenCode cuando esté disponible. */
   opencodeEnabled?: boolean;
   /** Modelo explícito para OpenCode (`proveedor/modelo`). Vacío = configuración de OpenCode. */
@@ -207,6 +223,8 @@ export interface UserWorkspace {
   routines?: Routine[];
   /** Modo rápido: timeout corto del primer token, modelos veloces primero y prompt compacto. */
   fastMode?: boolean;
+  /** Modo silencioso global de herramientas (salvo errores/pendientes). */
+  silentTools?: boolean;
 }
 
 export interface Profile {
@@ -251,6 +269,14 @@ export interface ChatRequest {
 
 export type ToolDecision = 'approved' | 'rejected';
 
+export interface ToolDecisionResult {
+  decision: ToolDecision;
+  /** Texto editado por el usuario antes de aprobar (p. ej. plan de OpenCode). */
+  editedInput?: string;
+}
+
+export type ToolDecisionResponse = ToolDecision | ToolDecisionResult;
+
 export interface GroupMessageDelivery {
   groupId: string;
   groupName: string;
@@ -279,7 +305,9 @@ export interface ChatHandlers {
    * Si `requiresApproval` es true y el estado es `pending`, el proveedor puede
    * esperar la decisión del usuario a través del valor devuelto.
    */
-  onToolCall?: (call: ToolCall) => Promise<ToolDecision> | ToolDecision | void;
+  onToolCall?: (
+    call: ToolCall,
+  ) => Promise<ToolDecisionResponse | void> | ToolDecisionResponse | void;
   /** Guarda el id de sesión de OpenCode para continuar en el siguiente turno. */
   onOpenCodeSession?: (sessionId: string) => void;
   /** Publica un mensaje de un bot en un grupo local y devuelve el resultado. */

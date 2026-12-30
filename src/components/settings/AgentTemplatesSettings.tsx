@@ -5,6 +5,11 @@ import {
   downloadAgentTemplate,
   parseAgentTemplate,
 } from '../../lib/agentTemplates';
+import {
+  buildWorkspaceBundle,
+  downloadWorkspaceBundle,
+  parseWorkspaceBundle,
+} from '../../lib/workspaceBundle';
 import { copyToClipboard } from '../../lib/utils';
 import { useWorkspace } from '../../providers/workspace/WorkspaceProvider';
 import { Button } from '../ui/Button';
@@ -17,8 +22,98 @@ export function AgentTemplatesSettings() {
   const [pasteText, setPasteText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const bundleInputRef = useRef<HTMLInputElement>(null);
 
   const activeBot = currentAgent && currentAgent.kind !== 'group' ? currentAgent : null;
+
+  const handleExportBundle = () => {
+    const bundle = buildWorkspaceBundle(agents, skills);
+    if (bundle.bots.length === 0 && bundle.skills.length === 0) {
+      toast.error('No hay bots ni habilidades para exportar.');
+      return;
+    }
+    downloadWorkspaceBundle(bundle);
+    toast.success(
+      `Biblioteca exportada: ${bundle.bots.length} ${bundle.bots.length === 1 ? 'bot' : 'bots'} y ${bundle.skills.length} ${bundle.skills.length === 1 ? 'habilidad' : 'habilidades'}.`,
+    );
+  };
+
+  const handleImportBundle = (raw: string) => {
+    setError(null);
+    try {
+      const bundle = parseWorkspaceBundle(raw);
+      const knownSkills = new Map(
+        skills.map((skill) => [skill.name.toLocaleLowerCase('es'), skill.id]),
+      );
+      let createdSkills = 0;
+      for (const skill of bundle.skills) {
+        const key = skill.name.toLocaleLowerCase('es');
+        if (knownSkills.has(key)) continue;
+        const id = actions.createSkill({
+          name: skill.name,
+          description: skill.description,
+          instructions: skill.instructions,
+          toolNames: skill.toolNames,
+          enabled: skill.enabled,
+        });
+        if (id) {
+          knownSkills.set(key, id);
+          createdSkills += 1;
+        }
+      }
+      const taken = new Set(
+        agents
+          .filter((agent) => agent.kind !== 'group')
+          .map((agent) => agent.name.trim().toLocaleLowerCase('es')),
+      );
+      let createdBots = 0;
+      for (const bot of bundle.bots) {
+        let name = bot.name;
+        let counter = 1;
+        while (taken.has(name.toLocaleLowerCase('es'))) {
+          const suffix = counter === 1 ? ' (importado)' : ` (importado ${counter})`;
+          name = `${bot.name.slice(0, Math.max(2, 48 - suffix.length))}${suffix}`;
+          counter += 1;
+        }
+        const skillIds = bot.skillNames
+          .map((skillName) => knownSkills.get(skillName.toLocaleLowerCase('es')))
+          .filter((id): id is string => Boolean(id));
+        const created = actions.createAgent({
+          name,
+          description: bot.description,
+          systemPrompt: bot.systemPrompt,
+          color: bot.color,
+          avatar: bot.avatar,
+          skillIds,
+          silentTools: bot.silentTools,
+        });
+        if (created) {
+          taken.add(name.toLocaleLowerCase('es'));
+          createdBots += 1;
+        }
+      }
+      if (bundleInputRef.current) bundleInputRef.current.value = '';
+      toast.success(
+        `Biblioteca importada: ${createdBots} ${createdBots === 1 ? 'bot nuevo' : 'bots nuevos'} y ${createdSkills} ${createdSkills === 1 ? 'habilidad nueva' : 'habilidades nuevas'}.`,
+      );
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'No se pudo importar la biblioteca.');
+    }
+  };
+
+  const handleBundleFile = async (file: File | undefined) => {
+    if (!file) return;
+    setError(null);
+    if (file.size > 2 * 1024 * 1024) {
+      setError('El paquete es demasiado grande (máximo 2 MB).');
+      return;
+    }
+    try {
+      handleImportBundle(await file.text());
+    } catch {
+      setError('No se pudo leer el archivo de biblioteca.');
+    }
+  };
 
   const handleImport = (raw: string) => {
     setError(null);
@@ -139,6 +234,15 @@ export function AgentTemplatesSettings() {
             <Download className="h-3.5 w-3.5" />
             Exportar activo
           </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={handleExportBundle}
+            disabled={agents.length === 0 && skills.length === 0}
+          >
+            <Download className="h-3.5 w-3.5" />
+            Exportar biblioteca
+          </Button>
         </div>
       </div>
 
@@ -167,6 +271,21 @@ export function AgentTemplatesSettings() {
           >
             <Upload className="h-3.5 w-3.5" />
             Importar desde archivo…
+          </Button>
+          <input
+            ref={bundleInputRef}
+            type="file"
+            accept=".json,application/json"
+            className="sr-only"
+            onChange={(event) => void handleBundleFile(event.target.files?.[0])}
+          />
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => bundleInputRef.current?.click()}
+          >
+            <Upload className="h-3.5 w-3.5" />
+            Importar biblioteca…
           </Button>
           <span className="text-[11.5px] text-ink-4">
             {activeBot
@@ -197,7 +316,8 @@ export function AgentTemplatesSettings() {
         <p className="text-[11.5px] leading-relaxed text-ink-4">
           Las plantillas se procesan solo en tu equipo. Al importar se crea un bot nuevo con nombre
           único; las habilidades incluidas se reutilizan por nombre o se añaden a tu biblioteca
-          local.
+          local. «Exportar biblioteca» genera un paquete con todos tus bots y habilidades (sin
+          conversaciones, memoria ni credenciales) que puedes importar en otro equipo.
         </p>
       </div>
     </section>

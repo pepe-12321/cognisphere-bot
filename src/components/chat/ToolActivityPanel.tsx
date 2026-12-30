@@ -9,7 +9,13 @@ interface ToolActivityPanelProps {
   messageId: string;
   toolCalls: ToolCall[];
   isStreaming: boolean;
-  onResolveTool: (messageId: string, toolCallId: string, decision: ToolDecision) => void;
+  silent?: boolean;
+  onResolveTool: (
+    messageId: string,
+    toolCallId: string,
+    decision: ToolDecision,
+    editedInput?: string,
+  ) => void;
   onAnswerQuestion: (messageId: string, toolCallId: string, answer: string | null) => void;
 }
 
@@ -17,6 +23,7 @@ export function ToolActivityPanel({
   messageId,
   toolCalls,
   isStreaming,
+  silent = false,
   onResolveTool,
   onAnswerQuestion,
 }: ToolActivityPanelProps) {
@@ -38,7 +45,7 @@ export function ToolActivityPanel({
       defaultExpanded={compactDetail ? false : undefined}
       onApprove={
         call.status === 'pending'
-          ? () => onResolveTool(messageId, call.id, 'approved')
+          ? (editedInput) => onResolveTool(messageId, call.id, 'approved', editedInput)
           : undefined
       }
       onReject={
@@ -54,9 +61,30 @@ export function ToolActivityPanel({
     />
   );
 
+  const showSummary = otherCalls.length > 0 && (!silent || summary.failed > 0);
+  const showSilentProgress =
+    silent &&
+    otherCalls.length > 0 &&
+    summary.failed === 0 &&
+    isStreaming &&
+    pendingCalls.length === 0;
+
+  if (!showSummary && !showSilentProgress && pendingCalls.length === 0) return null;
+
   return (
     <div className="w-full max-w-[86%] space-y-2 sm:max-w-[78%]" data-tool-panel>
-      {otherCalls.length > 0 ? (
+      {showSilentProgress ? (
+        <div
+          className="inline-flex items-center gap-2 rounded-full border border-line bg-[#242424]/70 px-3 py-1.5 text-[11px] text-ink-4"
+          role="status"
+          data-tool-silent-progress
+        >
+          <Loader2 className="h-3 w-3 animate-spin text-accent" />
+          Procesando…
+        </div>
+      ) : null}
+
+      {showSummary ? (
         <div className="overflow-hidden rounded-2xl border border-line bg-[#242424] transition-colors">
           <button
             type="button"

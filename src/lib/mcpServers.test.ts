@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { mcpWireToolName, parseArgsText, parseKeyValueText } from './mcpServers';
+import {
+  MCP_PRESETS,
+  getMcpPresetStatus,
+  mcpWireToolName,
+  parseArgsText,
+  parseKeyValueText,
+} from './mcpServers';
 
 describe('mcpServers · parsers de configuración', () => {
   it('parsea argumentos respetando comillas y escapes', () => {
@@ -22,6 +28,31 @@ describe('mcpServers · parsers de configuración', () => {
       API_KEY: 'abc',
       TOKEN: 'x=y',
     });
+  });
+
+  it('expone el catálogo de presets con estados claros', () => {
+    const ids = MCP_PRESETS.map((preset) => preset.id);
+    for (const expected of [
+      'sequential-thinking',
+      'memory',
+      'brave-search',
+      'postgres',
+      'sqlite',
+      'github',
+      'github-issues',
+      'linear',
+      'notion',
+      'slack',
+      'discord',
+      'telegram',
+      'computer-use',
+    ]) {
+      expect(ids).toContain(expected);
+    }
+    expect(getMcpPresetStatus(MCP_PRESETS.find((preset) => preset.id === 'memory')!)).toBe('available');
+    expect(getMcpPresetStatus(MCP_PRESETS.find((preset) => preset.id === 'brave-search')!)).toBe('requires_key');
+    expect(getMcpPresetStatus(MCP_PRESETS.find((preset) => preset.id === 'linear')!)).toBe('coming_soon');
+    expect(getMcpPresetStatus(MCP_PRESETS.find((preset) => preset.id === 'postgres')!)).toBe('coming_soon');
   });
 
   it('genera nombres de herramienta válidos y acotados a 64 caracteres', () => {

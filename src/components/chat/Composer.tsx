@@ -1,7 +1,43 @@
-import { useEffect, type KeyboardEvent, type RefObject } from 'react';
-import { ArrowUp, Plus, Reply, Square, X } from 'lucide-react';
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { ArrowUp, Mic, Plus, Reply, Square, X } from 'lucide-react';
 import { LIMITS } from '../../lib/constants';
 import { cn } from '../../lib/utils';
+
+interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  start: () => void;
+  stop: () => void;
+  onstart: (() => void) | null;
+  onend: (() => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
+  onresult:
+    | ((event: {
+        resultIndex: number;
+        results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal?: boolean }>;
+      }) => void)
+    | null;
+}
+
+function getSpeechRecognition(): (new () => SpeechRecognitionLike) | null {
+  if (typeof window === 'undefined') return null;
+  const w = window as unknown as {
+    SpeechRecognition?: new () => SpeechRecognitionLike;
+    webkitSpeechRecognition?: new () => SpeechRecognitionLike;
+  };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+}
+
+function speechErrorMessage(error?: string): string {
+  if (error === 'not-allowed' || error === 'service-not-allowed') {
+    return 'Permiso de micrófono denegado. Actívalo en los ajustes del sistema o del navegador.';
+  }
+  if (error === 'no-speech') return 'No se detectó voz. Inténtalo de nuevo.';
+  if (error === 'audio-capture') return 'No se encontró un micrófono disponible.';
+  if (error === 'network') return 'El servicio de dictado no tiene conexión.';
+  return 'No se pudo iniciar el dictado por voz.';
+}
 
 interface ComposerProps {
   value: string;
@@ -34,6 +70,68 @@ export function Composer({
   focusSignal = 0,
   onOpenProject,
 }: ComposerProps) {
+  const [listening, setListening] = useState(false);
+  const [speechError, setSpeechError] = useState<string | null>(null);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const hasSpeechRecognition = getSpeechRecognition() !== null;
+
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.stop();
+      recognitionRef.current = null;
+    };
+  }, []);
+
+  const toggleDictation = () => {
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+      return;
+    }
+    const Ctor = getSpeechRecognition();
+    if (!Ctor) {
+      setSpeechError('El dictado por voz no está disponible en este entorno.');
+      return;
+    }
+    setSpeechError(null);
+    try {
+      const recognition = new Ctor();
+      recognition.lang = (navigator.language || 'es-ES').toLowerCase().startsWith('es')
+        ? 'es-ES'
+        : 'en-US';
+      recognition.interimResults = true;
+      recognition.continuous = false;
+      const base = valueRef.current;
+      recognition.onstart = () => setListening(true);
+      recognition.onresult = (event) => {
+        let finalText = '';
+        let interimText = '';
+        for (let index = event.resultIndex; index < event.results.length; index += 1) {
+          const result = event.results[index];
+          const transcript = result?.[0]?.transcript ?? '';
+          if (result?.isFinal) finalText += transcript;
+          else interimText += transcript;
+        }
+        const separator = base.trim() && !/\s$/.test(base) ? ' ' : '';
+        onChange(
+          `${base}${separator}${finalText}${interimText}`.slice(0, LIMITS.message),
+        );
+      };
+      recognition.onerror = (event) => {
+        setListening(false);
+        setSpeechError(speechErrorMessage(event.error));
+      };
+      recognition.onend = () => setListening(false);
+      recognitionRef.current = recognition;
+      recognition.start();
+    } catch {
+      setListening(false);
+      setSpeechError('No se pudo iniciar el dictado por voz.');
+    }
+  };
+
   // Autoajuste de altura hasta ~200px.
   useEffect(() => {
     const element = inputRef.current;
@@ -89,6 +187,17 @@ export function Composer({
             </button>
           </div>
         ) : null}
+        {listening ? (
+          <div className="mb-2 flex items-center gap-2 rounded-xl border border-[#5a2f2f] bg-danger-soft/50 px-3 py-1.5 text-[11px] text-danger-strong">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-danger" />
+            Escuchando… habla ahora. Pulsa el micrófono para terminar.
+          </div>
+        ) : null}
+        {speechError ? (
+          <p role="alert" className="mb-2 rounded-xl border border-[#4d2b25] bg-danger-soft/60 px-3 py-1.5 text-[11px] text-danger-strong">
+            {speechError}
+          </p>
+        ) : null}
         <div
           className={cn(
             'flex items-end gap-2 rounded-[26px] border bg-panel p-2 shadow-[0_12px_36px_rgba(0,0,0,0.22)] transition-[border-color,box-shadow] duration-150',
@@ -115,16 +224,41 @@ export function Composer({
             disabled={disabled}
             rows={1}
             placeholder={
-              disabled
-                ? 'Crea o selecciona un agente para escribir…'
-                : groupMode
-                  ? `Mensaje para ${agentName}… (@Nombre o @everyone para mencionar)`
-                  : `Mensaje para ${agentName}…`
+              listening
+                ? 'Escuchando…'
+                : disabled
+                  ? 'Crea o selecciona un agente para escribir…'
+                  : groupMode
+                    ? `Mensaje para ${agentName}… (@Nombre o @everyone para mencionar)`
+                    : `Mensaje para ${agentName}…`
             }
             aria-label={`Mensaje para ${agentName}`}
             maxLength={LIMITS.message}
             className="block max-h-[200px] min-h-[24px] w-full flex-1 resize-none overflow-y-auto bg-transparent px-2 py-2 text-[14px] leading-[1.55] tracking-normal text-ink outline-none placeholder:text-ink-4 disabled:cursor-not-allowed disabled:opacity-50"
           />
+
+          <button
+            type="button"
+            onClick={toggleDictation}
+            disabled={disabled || isStreaming || !hasSpeechRecognition}
+            aria-label={listening ? 'Detener dictado por voz' : 'Dictado por voz'}
+            aria-pressed={listening}
+            title={
+              hasSpeechRecognition
+                ? listening
+                  ? 'Detener dictado'
+                  : 'Dictar mensaje por voz'
+                : 'Dictado por voz no disponible en este entorno'
+            }
+            className={cn(
+              'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-35',
+              listening
+                ? 'border-[#5a2f2f] bg-danger-soft text-danger'
+                : 'border-line-strong bg-[#1f1f1f] text-ink-3 hover:bg-hover hover:text-ink',
+            )}
+          >
+            <Mic className={cn('h-4 w-4', listening && 'animate-pulse')} />
+          </button>
 
           {isStreaming ? (
             <button

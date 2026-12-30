@@ -213,6 +213,23 @@ interface SearchHit {
   text: string;
 }
 
+/** Lee el contenido actual de un archivo del proyecto sin lanzar error si no existe. */
+export async function readProjectFileText(
+  projectRoot: string,
+  path: string,
+): Promise<string | null> {
+  if (!isTauri()) return null;
+  try {
+    const file = await invokeTauri<ProjectFile>('project_read_file', {
+      root: projectRoot,
+      path,
+    });
+    return file.content;
+  } catch {
+    return null;
+  }
+}
+
 function requireString(args: Record<string, unknown>, key: string, maxLength = 4096): string {
   const value = args[key];
   if (typeof value !== 'string' || value.trim().length === 0) {

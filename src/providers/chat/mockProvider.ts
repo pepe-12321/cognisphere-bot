@@ -6,6 +6,7 @@ import type {
   ToolCall,
 } from '../../types';
 import { generateId, sleep, truncate } from '../../lib/utils';
+import { parseToolDecision } from '../../lib/toolDecision';
 
 /**
  * Adaptador de chat simulado para la Fase 1.
@@ -590,9 +591,11 @@ export class MockChatProvider implements ChatProvider {
         simulated: true,
       };
       await sleep(180, signal);
-      const decision = await Promise.resolve(handlers.onToolCall?.(pendingCall));
+      const decision = parseToolDecision(
+        await Promise.resolve(handlers.onToolCall?.(pendingCall)),
+      );
       throwIfAborted(signal);
-      if (decision !== 'approved') {
+      if (!decision.approved) {
         const detail =
           action === 'remember'
             ? 'Entendido: no guardaré ese recuerdo sin tu aprobación.'
@@ -753,10 +756,12 @@ export class MockChatProvider implements ChatProvider {
         simulated: true,
       };
 
-      const decision = await Promise.resolve(handlers.onToolCall?.(pendingCall));
+      const decision = parseToolDecision(
+        await Promise.resolve(handlers.onToolCall?.(pendingCall)),
+      );
       throwIfAborted(signal);
 
-      if (decision === 'approved') {
+      if (decision.approved) {
         await sleep(620, signal);
         const finishedCall: ToolCall = {
           ...pendingCall,

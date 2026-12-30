@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import {
   Bot,
   Download,
+  Eye,
   FileCheck2,
   HardDrive,
   KeyRound,
@@ -80,7 +81,7 @@ function SectionHeading({
 
 export function SettingsView({ onBack, onOpenSidebar }: SettingsViewProps) {
   const { profile, user, updateProfile, signOut } = useAuth();
-  const { workspace, currentAgent, actions } = useWorkspace();
+  const { workspace, currentAgent, silentTools, actions } = useWorkspace();
   const toast = useToast();
 
   const [fullName, setFullName] = useState(profile?.full_name ?? '');
@@ -378,6 +379,39 @@ export function SettingsView({ onBack, onOpenSidebar }: SettingsViewProps) {
                     </Button>
                   </div>
                 </div>
+              </div>
+            </section>
+
+            {/* Experiencia de chat: herramientas silenciosas */}
+            <section className="overflow-hidden rounded-xl border border-line bg-panel">
+              <SectionHeading
+                icon={<Eye className="h-4 w-4" strokeWidth={1.8} />}
+                title="Experiencia de chat"
+                description="Decide cuánto detalle de las herramientas quieres ver mientras el bot trabaja."
+              />
+              <div className="flex flex-wrap items-start justify-between gap-3 px-5 py-4 sm:px-6">
+                <div className="min-w-0 max-w-[560px]">
+                  <p className="text-[12.5px] font-medium text-ink-2">
+                    Modo silencioso de herramientas
+                  </p>
+                  <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink-4">
+                    Oculta el panel de actividad durante la respuesta y muestra solo un indicador
+                    sutil de «Procesando…». Las aprobaciones pendientes y los errores siguen
+                    visibles. Cada bot puede heredar este ajuste o sobrescribirlo en su editor.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => actions.setSilentTools(!silentTools)}
+                  aria-pressed={silentTools}
+                  className={
+                    silentTools
+                      ? 'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[#2f4034] bg-positive-soft/60 px-2.5 text-[11.5px] font-medium text-positive transition-colors hover:bg-positive-soft'
+                      : 'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-panel px-2.5 text-[11.5px] font-medium text-ink-3 transition-colors hover:bg-hover hover:text-ink'
+                  }
+                >
+                  {silentTools ? 'Activado' : 'Desactivado'}
+                </button>
               </div>
             </section>
 

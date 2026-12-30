@@ -340,6 +340,15 @@ fn terminate_child_tree(child: &mut Child) {
         // El proceso se lanzó con process_group(0): el PGID coincide con su PID.
         libc::kill(-(child.id() as i32), libc::SIGKILL);
     }
+    #[cfg(target_os = "windows")]
+    {
+        let pid = child.id().to_string();
+        let _ = std::process::Command::new("taskkill")
+            .args(["/PID", pid.as_str(), "/T", "/F"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
     let _ = child.kill();
 }
 

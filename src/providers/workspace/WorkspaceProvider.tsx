@@ -42,9 +42,12 @@ interface WorkspaceActions {
   deleteRoutine: (routineId: string) => void;
   runRoutineNow: (routineId: string) => boolean;
   setProject: (project: ProjectRef | null) => void;
+  selectProject: (projectPath: string) => void;
+  removeProject: (projectPath: string) => void;
   setOpenCodeEnabled: (enabled: boolean) => void;
   setOpenCodeModel: (model: string) => void;
   setFastMode: (enabled: boolean) => void;
+  setSilentTools: (enabled: boolean) => void;
   restoreWorkspace: (workspace: unknown) => boolean;
   deleteAgent: (agentId: string) => void;
   setActiveAgent: (agentId: string) => void;
@@ -60,6 +63,7 @@ interface WorkspaceActions {
     assistantMessageId: string,
     toolCallId: string,
     decision: ToolDecision,
+    editedInput?: string,
   ) => void;
   answerPersonQuestion: (
     conversationId: string,
@@ -76,9 +80,11 @@ interface WorkspaceContextValue {
   agents: Agent[];
   currentAgent: Agent | null;
   project: ProjectRef | null;
+  projects: ProjectRef[];
   opencodeEnabled: boolean;
   opencodeModel: string;
   fastMode: boolean;
+  silentTools: boolean;
   skills: Skill[];
   routines: Routine[];
   activeConversation: Conversation | null;
@@ -172,9 +178,12 @@ export function WorkspaceProvider({ userId, children }: { userId: string; childr
       deleteRoutine: (routineId) => store().deleteRoutine(userId, routineId),
       runRoutineNow: (routineId) => store().runRoutineNow(userId, routineId),
       setProject: (project) => store().setProject(userId, project),
+      selectProject: (projectPath) => store().selectProject(userId, projectPath),
+      removeProject: (projectPath) => store().removeProject(userId, projectPath),
       setOpenCodeEnabled: (enabled) => store().setOpenCodeEnabled(userId, enabled),
       setOpenCodeModel: (model) => store().setOpenCodeModel(userId, model),
       setFastMode: (enabled) => store().setFastMode(userId, enabled),
+      setSilentTools: (enabled) => store().setSilentTools(userId, enabled),
       restoreWorkspace: (workspace) => store().restoreWorkspace(userId, workspace),
       deleteAgent: (agentId) => store().deleteAgent(userId, agentId),
       setActiveAgent: (agentId) => store().setActiveAgent(userId, agentId),
@@ -188,13 +197,14 @@ export function WorkspaceProvider({ userId, children }: { userId: string; childr
       toggleReaction: (conversationId, messageId, emoji) =>
         store().toggleReaction(userId, conversationId, messageId, emoji),
       stopStreaming: (conversationId) => store().stopStreaming(conversationId),
-      resolveToolApproval: (conversationId, assistantMessageId, toolCallId, decision) =>
+      resolveToolApproval: (conversationId, assistantMessageId, toolCallId, decision, editedInput) =>
         store().resolveToolApproval(
           userId,
           conversationId,
           assistantMessageId,
           toolCallId,
           decision,
+          editedInput,
         ),
       answerPersonQuestion: (conversationId, toolCallId, answer) =>
         store().answerPersonQuestion(conversationId, toolCallId, answer),
@@ -213,16 +223,21 @@ export function WorkspaceProvider({ userId, children }: { userId: string; childr
       ? workspace.activeConversationByAgent[currentAgent.id]
       : undefined;
     const allConversations = workspace.conversations;
+    const activeProjectPath = workspace.project?.path ?? null;
+    const projectConversations = allConversations.filter(
+      (conversation) => (conversation.projectPath ?? null) === activeProjectPath,
+    );
     const activeConversation = activeConversationId
-      ? (allConversations.find((conversation) => conversation.id === activeConversationId) ?? null)
+      ? (projectConversations.find((conversation) => conversation.id === activeConversationId) ??
+        null)
       : null;
     const agentConversations = currentAgent
-      ? allConversations
+      ? projectConversations
           .filter((conversation) => conversation.agentId === currentAgent.id)
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       : [];
-    const totalConversations = allConversations.length;
-    const totalMessages = allConversations.reduce(
+    const totalConversations = projectConversations.length;
+    const totalMessages = projectConversations.reduce(
       (total, conversation) => total + conversation.messages.length,
       0,
     );
@@ -233,9 +248,11 @@ export function WorkspaceProvider({ userId, children }: { userId: string; childr
       agents,
       currentAgent,
       project: workspace.project ?? null,
+      projects: workspace.projects ?? (workspace.project ? [workspace.project] : []),
       opencodeEnabled: workspace.opencodeEnabled !== false,
       opencodeModel: workspace.opencodeModel ?? '',
       fastMode: workspace.fastMode !== false,
+      silentTools: workspace.silentTools === true,
       skills: workspace.skills ?? [],
       routines: workspace.routines ?? [],
       activeConversation,

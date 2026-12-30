@@ -6,6 +6,7 @@ import {
   ChevronDown,
   CircleSlash,
   Code2,
+  Copy,
   FilePenLine,
   FileText,
   GitBranch,
@@ -18,7 +19,9 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { ToolCall, ToolCallStatus, ToolKind } from '../../types';
-import { cn } from '../../lib/utils';
+import { cn, copyToClipboard } from '../../lib/utils';
+import { previewToolOutput } from '../../lib/toolOutput';
+import { DiffViewer } from './DiffViewer';
 import { Button } from '../ui/Button';
 
 const KIND_ICONS: Record<ToolKind, LucideIcon> = {
@@ -86,7 +89,7 @@ const STATUS_META: Record<
 interface ToolCallCardProps {
   call: ToolCall;
   defaultExpanded?: boolean;
-  onApprove?: () => void;
+  onApprove?: (editedInput?: string) => void;
   onReject?: () => void;
   onAnswerQuestion?: (answer: string | null) => void;
 }
@@ -102,10 +105,28 @@ export function ToolCallCard({
     defaultExpanded ?? (call.status === 'pending' || call.kind === 'agent'),
   );
   const [questionAnswer, setQuestionAnswer] = useState('');
+  const [editingPlan, setEditingPlan] = useState(false);
+  const [editedPlan, setEditedPlan] = useState(call.input ?? '');
+  const [showFullOutput, setShowFullOutput] = useState(false);
+  const [outputCopied, setOutputCopied] = useState(false);
+  const outputPreview = call.output ? previewToolOutput(call.output) : null;
 
   useEffect(() => {
     if (call.status === 'pending') setExpanded(true);
   }, [call.status]);
+
+  useEffect(() => {
+    setEditedPlan(call.input ?? '');
+    setEditingPlan(false);
+  }, [call.id, call.input]);
+
+  const handleCopyOutput = async () => {
+    if (!call.output) return;
+    if (await copyToClipboard(call.output)) {
+      setOutputCopied(true);
+      window.setTimeout(() => setOutputCopied(false), 1800);
+    }
+  };
   const meta = STATUS_META[call.status];
   const Icon = KIND_ICONS[call.kind] ?? Wrench;
   const waitingApproval = call.status === 'pending' && call.requiresApproval;
@@ -213,6 +234,38 @@ export function ToolCallCard({
             <p className="text-[12px] leading-relaxed text-ink-3">{call.description}</p>
           ) : null}
 
+          {call.plan && call.plan.length > 0 ? (
+            <div className="mt-2.5 rounded-xl border border-line bg-[#1b1b1b] p-3" data-tool-plan>
+              <p className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-ink-4">
+                Plan de ejecución
+              </p>
+              <ol className="mt-2 space-y-1.5">
+                {call.plan.map((step, index) => (
+                  <li key={`${index}-${step.slice(0, 24)}`} className="flex items-start gap-2.5 text-[12.5px] leading-relaxed text-ink-2">
+                    <span className="mt-px flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border border-line-strong bg-panel font-mono text-[9.5px] text-accent">
+                      {index + 1}
+                    </span>
+                    <span>{step}</span>
+                  </li>
+                ))}
+              </ol>
+              {editingPlan && waitingApproval ? (
+                <div className="mt-3">
+                  <label htmlFor={`plan-edit-${call.id}`} className="text-[11px] font-medium text-ink-3">
+                    Edita las instrucciones antes de aprobar
+                  </label>
+                  <textarea
+                    id={`plan-edit-${call.id}`}
+                    value={editedPlan}
+                    onChange={(event) => setEditedPlan(event.target.value)}
+                    rows={6}
+                    className="mt-1.5 w-full resize-y rounded-lg border border-line-strong bg-[#161616] px-3 py-2 font-mono text-[11.5px] leading-relaxed text-ink outline-none focus:border-accent/55"
+                  />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
           {!isQuestion && call.input ? (
             <pre
               className={cn(
@@ -231,28 +284,80 @@ export function ToolCallCard({
             </pre>
           ) : null}
 
+          {call.diff ? <DiffViewer diff={call.diff} path={call.target} /> : null}
+
+          {call.images && call.images.length > 0 ? (
+            <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+              {call.images.map((image, index) => (
+                <a
+                  key={`${image.mimeType}-${index}`}
+                  href={image.dataUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="group overflow-hidden rounded-xl border border-line bg-[#171717]"
+                  title="Abrir captura completa"
+                >
+                  <img
+                    src={image.dataUrl}
+                    alt={image.alt || `Captura devuelta por ${call.title}`}
+                    loading="lazy"
+                    className="h-auto max-h-[220px] w-full object-contain transition-transform duration-200 group-hover:scale-[1.01]"
+                  />
+                </a>
+              ))}
+            </div>
+          ) : null}
+
           {call.output && (!isQuestion || !call.question) ? (
             <div className="mt-2.5 overflow-hidden rounded-xl border border-line bg-[#1b1b1b]">
-              <div className="flex items-center justify-between border-b border-line px-3 py-1.5">
+              <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-1.5">
                 <span className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-ink-4">
                   {outputLabel}
                 </span>
-                {simulated && !plainText && call.status === 'completed' ? (
-                  <span className="inline-flex items-center gap-1 font-mono text-[9.5px] uppercase tracking-[0.1em] tabular-nums text-positive">
-                    <Check className="h-3 w-3" /> exit 0
-                  </span>
-                ) : null}
+                <div className="flex items-center gap-2">
+                  {simulated && !plainText && call.status === 'completed' ? (
+                    <span className="inline-flex items-center gap-1 font-mono text-[9.5px] uppercase tracking-[0.1em] tabular-nums text-positive">
+                      <Check className="h-3 w-3" /> exit 0
+                    </span>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyOutput()}
+                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.08em] text-ink-4 transition-colors hover:bg-hover hover:text-ink-2"
+                    aria-label="Copiar salida"
+                    title="Copiar salida"
+                  >
+                    {outputCopied ? <Check className="h-3 w-3 text-positive" /> : <Copy className="h-3 w-3" />}
+                    {outputCopied ? 'Copiado' : 'Copiar'}
+                  </button>
+                </div>
               </div>
               <pre
                 className={cn(
-                  'max-h-[220px] overflow-auto px-3 py-2.5 text-ink-3',
+                  'max-h-[260px] overflow-auto px-3 py-2.5 text-ink-3',
                   plainText
                     ? 'whitespace-pre-wrap font-sans text-[12px] leading-relaxed'
                     : 'font-mono text-[11.5px] leading-[1.65]',
                 )}
               >
-                <code>{call.output}</code>
+                <code>{showFullOutput ? call.output : (outputPreview?.text ?? call.output)}</code>
               </pre>
+              {outputPreview?.truncated ? (
+                <div className="flex items-center justify-between gap-2 border-t border-line px-3 py-1.5">
+                  <span className="font-mono text-[9px] uppercase tracking-[0.08em] text-ink-4">
+                    {showFullOutput
+                      ? `${outputPreview.totalLines} líneas · salida completa`
+                      : `Vista compacta · ${outputPreview.totalLines} líneas`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowFullOutput((value) => !value)}
+                    className="rounded-md px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.08em] text-accent transition-colors hover:text-accent-strong"
+                  >
+                    {showFullOutput ? 'Ver resumen' : 'Ver salida completa'}
+                  </button>
+                </div>
+              ) : null}
             </div>
           ) : null}
 
@@ -329,7 +434,19 @@ export function ToolCallCard({
               <p className="text-[11.5px] leading-relaxed text-ink-4">
                 El agente necesita tu permiso antes de continuar.
               </p>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {call.plan && call.plan.length > 0 ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setEditingPlan((value) => !value)}
+                    className="h-8 rounded-full border-line-strong bg-transparent px-3.5 text-[12px] text-ink hover:bg-hover"
+                  >
+                    <FilePenLine className="h-3.5 w-3.5" />
+                    {editingPlan ? 'Ver plan' : 'Editar'}
+                  </Button>
+                ) : null}
                 <Button
                   size="sm"
                   variant="secondary"
@@ -338,16 +455,21 @@ export function ToolCallCard({
                   className="h-8 rounded-full border-line-strong bg-transparent px-3.5 text-[12px] text-ink hover:bg-hover"
                 >
                   <X className="h-3.5 w-3.5" />
-                  Rechazar
+                  {call.plan && call.plan.length > 0 ? 'Cancelar' : 'Rechazar'}
                 </Button>
                 <Button
                   size="sm"
-                  onClick={() => onApprove?.()}
-                  disabled={!onApprove}
+                  onClick={() => {
+                    if (!onApprove) return;
+                    const trimmed = editedPlan.trim();
+                    const changed = trimmed.length > 0 && trimmed !== (call.input ?? '').trim();
+                    onApprove(changed ? trimmed : undefined);
+                  }}
+                  disabled={!onApprove || (editingPlan && editedPlan.trim().length === 0)}
                   className="h-8 rounded-full px-4 text-[12px]"
                 >
                   <Check className="h-3.5 w-3.5" />
-                  Aprobar
+                  {call.plan && call.plan.length > 0 ? 'Aprobar plan' : 'Aprobar'}
                 </Button>
               </div>
             </div>

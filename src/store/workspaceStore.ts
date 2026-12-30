@@ -17,6 +17,8 @@ import type {
   SkillDraft,
   ToolCall,
   ToolDecision,
+  ToolDecisionResult,
+  ToolDecisionResponse,
   UserWorkspace,
 } from '../types';
 import { LIMITS, STORAGE_KEY } from '../lib/constants';
@@ -37,7 +39,7 @@ import { getChatProvider } from '../providers/chat';
 
 interface ActiveRun {
   controller: AbortController;
-  approvals: Map<string, (decision: ToolDecision) => void>;
+  approvals: Map<string, (result: ToolDecisionResult) => void>;
   questions: Map<string, (answer: string | null) => void>;
 }
 
@@ -88,9 +90,12 @@ export interface WorkspaceState {
   setActiveAgent: (userId: string, agentId: string) => void;
 
   setProject: (userId: string, project: ProjectRef | null) => void;
+  selectProject: (userId: string, projectPath: string) => void;
+  removeProject: (userId: string, projectPath: string) => void;
   setOpenCodeEnabled: (userId: string, enabled: boolean) => void;
   setOpenCodeModel: (userId: string, model: string) => void;
   setFastMode: (userId: string, enabled: boolean) => void;
+  setSilentTools: (userId: string, enabled: boolean) => void;
   restoreWorkspace: (userId: string, workspace: unknown) => boolean;
   startNewChat: (userId: string) => void;
   selectConversation: (userId: string, agentId: string, conversationId: string) => void;
@@ -106,6 +111,7 @@ export interface WorkspaceState {
     assistantMessageId: string,
     toolCallId: string,
     decision: ToolDecision,
+    editedInput?: string,
   ) => void;
   answerPersonQuestion: (
     conversationId: string,
@@ -169,7 +175,11 @@ function updateMessage(
   return conversationChanged ? { ...workspace, conversations } : workspace;
 }
 
-function createConversation(agentId: string, now: string): Conversation {
+function createConversation(
+  agentId: string,
+  now: string,
+  projectPath: string | null = null,
+): Conversation {
   return {
     id: generateId('conv'),
     agentId,
@@ -177,19 +187,90 @@ function createConversation(agentId: string, now: string): Conversation {
     messages: [],
     createdAt: now,
     updatedAt: now,
+    projectPath,
   };
 }
 
-/** Garantiza que el agente tenga una conversación activa válida. */
-function withActiveConversation(workspace: UserWorkspace, agentId: string): UserWorkspace {
-  const currentId = workspace.activeConversationByAgent[agentId];
-  if (currentId && workspace.conversations.some((conversation) => conversation.id === currentId)) {
-    return workspace;
+function normalizeProjectRef(input: unknown): ProjectRef | null {
+  if (!input || typeof input !== 'object') return null;
+  const candidate = input as Partial<ProjectRef>;
+  if (typeof candidate.path !== 'string') return null;
+  const path = candidate.path.trim();
+  if (!path || path.length > 4096) return null;
+  return {
+    path,
+    name:
+      typeof candidate.name === 'string' && candidate.name.trim().length > 0
+        ? candidate.name.trim().slice(0, 120)
+        : path.split(/[\\/]/).filter(Boolean).pop() || 'Proyecto',
+  };
+}
+
+function normalizeProjects(input: unknown, active: ProjectRef | null): ProjectRef[] {
+  const result: ProjectRef[] = [];
+  const seen = new Set<string>();
+  const list = Array.isArray(input) ? input : [];
+  for (const raw of list) {
+    const project = normalizeProjectRef(raw);
+    if (!project || seen.has(project.path)) continue;
+    seen.add(project.path);
+    result.push(project);
   }
+  if (active && !seen.has(active.path)) result.push(active);
+  return result.slice(0, 20);
+}
+
+/** Activa un proyecto y enlaza cada agente con su última conversación de ese proyecto. */
+function applyActiveProject(
+  workspace: UserWorkspace,
+  project: ProjectRef | null,
+  explicitProjects?: ProjectRef[],
+): UserWorkspace {
+  const baseProjects = explicitProjects ?? normalizeProjects(workspace.projects, workspace.project ?? null);
+  const projects = project
+    ? normalizeProjects(baseProjects, project)
+    : baseProjects.filter((item) => item.path !== undefined);
+  const path = project?.path ?? null;
+  const activeConversationByAgent = { ...workspace.activeConversationByAgent };
+  for (const agent of workspace.agents) {
+    const currentId = activeConversationByAgent[agent.id];
+    const current = currentId
+      ? workspace.conversations.find((conversation) => conversation.id === currentId)
+      : undefined;
+    if (current && (current.projectPath ?? null) === path) continue;
+    const match = workspace.conversations
+      .filter(
+        (conversation) =>
+          conversation.agentId === agent.id && (conversation.projectPath ?? null) === path,
+      )
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+    if (match) activeConversationByAgent[agent.id] = match.id;
+    else delete activeConversationByAgent[agent.id];
+  }
+  return {
+    ...workspace,
+    project,
+    projects,
+    activeProjectPath: path,
+    activeConversationByAgent,
+  };
+}
+
+/** Garantiza que el agente tenga una conversación activa válida para el proyecto activo. */
+function withActiveConversation(workspace: UserWorkspace, agentId: string): UserWorkspace {
+  const projectPath = workspace.project?.path ?? null;
+  const currentId = workspace.activeConversationByAgent[agentId];
+  const current = currentId
+    ? workspace.conversations.find((conversation) => conversation.id === currentId)
+    : undefined;
+  if (current && (current.projectPath ?? null) === projectPath) return workspace;
   const existing = workspace.conversations
-    .filter((conversation) => conversation.agentId === agentId)
+    .filter(
+      (conversation) =>
+        conversation.agentId === agentId && (conversation.projectPath ?? null) === projectPath,
+    )
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-  const conversation = existing ?? createConversation(agentId, new Date().toISOString());
+  const conversation = existing ?? createConversation(agentId, new Date().toISOString(), projectPath);
   return {
     ...workspace,
     conversations: existing ? workspace.conversations : [conversation, ...workspace.conversations],
@@ -205,7 +286,7 @@ function abortRun(conversationId: string): void {
   if (!run) return;
   activeRuns.delete(conversationId);
   run.controller.abort();
-  for (const resolve of Array.from(run.approvals.values())) resolve('rejected');
+  for (const resolve of Array.from(run.approvals.values())) resolve({ decision: 'rejected' });
   run.approvals.clear();
   for (const resolve of Array.from(run.questions.values())) resolve(null);
   run.questions.clear();
@@ -353,7 +434,7 @@ async function runTurn(
   get: StoreGet,
   params: GenerationParams,
   controller: AbortController,
-  approvals: Map<string, (decision: ToolDecision) => void>,
+  approvals: Map<string, (result: ToolDecisionResult) => void>,
   questions: Map<string, (answer: string | null) => void>,
 ): Promise<void> {
   const {
@@ -428,15 +509,16 @@ async function runTurn(
         },
         onToolCall(call) {
           if (call.requiresApproval && call.status === 'pending') {
-            if (controller.signal.aborted) return Promise.resolve<ToolDecision>('rejected');
+            if (controller.signal.aborted) return Promise.resolve<ToolDecisionResponse>({ decision: 'rejected' });
 
             patchAssistant((message) => ({
               ...message,
               toolCalls: upsertToolCall(message.toolCalls, call),
             }));
 
-            return new Promise<ToolDecision>((resolve) => {
-              const settle = (decision: ToolDecision) => {
+            return new Promise<ToolDecisionResponse>((resolve) => {
+              const settle = (result: ToolDecisionResult) => {
+                const decision = result.decision;
                 approvals.delete(call.id);
                 if (!controller.signal.aborted) {
                   patchAssistant((message) => ({
@@ -452,11 +534,11 @@ async function runTurn(
                     ),
                   }));
                 }
-                resolve(decision);
+                resolve(result);
               };
 
               approvals.set(call.id, settle);
-              if (controller.signal.aborted) settle('rejected');
+              if (controller.signal.aborted) settle({ decision: 'rejected' });
             });
           }
 
@@ -566,10 +648,10 @@ async function runTurn(
 function cleanupRun(
   conversationId: string,
   run: ActiveRun,
-  approvals: Map<string, (decision: ToolDecision) => void>,
+  approvals: Map<string, (result: ToolDecisionResult) => void>,
   questions: Map<string, (answer: string | null) => void>,
 ): void {
-  for (const resolve of Array.from(approvals.values())) resolve('rejected');
+  for (const resolve of Array.from(approvals.values())) resolve({ decision: 'rejected' });
   approvals.clear();
   for (const resolve of Array.from(questions.values())) resolve(null);
   questions.clear();
@@ -580,7 +662,7 @@ function startGeneration(set: StoreSet, get: StoreGet, params: GenerationParams)
   const { conversationId } = params;
   abortRun(conversationId);
   const controller = new AbortController();
-  const approvals = new Map<string, (decision: ToolDecision) => void>();
+  const approvals = new Map<string, (result: ToolDecisionResult) => void>();
   const questions = new Map<string, (answer: string | null) => void>();
   const run: ActiveRun = { controller, approvals, questions };
   activeRuns.set(conversationId, run);
@@ -647,7 +729,7 @@ function startGroupGeneration(set: StoreSet, get: StoreGet, params: GroupGenerat
   } = params;
   abortRun(conversationId);
   const controller = new AbortController();
-  const approvals = new Map<string, (decision: ToolDecision) => void>();
+  const approvals = new Map<string, (result: ToolDecisionResult) => void>();
   const questions = new Map<string, (answer: string | null) => void>();
   const run: ActiveRun = { controller, approvals, questions };
   activeRuns.set(conversationId, run);
@@ -831,6 +913,7 @@ function deliverAgentGroupMessage(
   const wasBusy = activeRuns.has(conversationId);
   const updatedConversation: Conversation = {
     ...conversation,
+    projectPath: conversation.projectPath ?? (workspace.project?.path ?? null),
     title:
       conversation.messages.length === 0
         ? makeConversationTitle(incomingMessage.content)
@@ -967,6 +1050,7 @@ function dispatchMessage(
       .filter((item): item is Agent => Boolean(item));
     const baseConversation: Conversation = {
       ...conversation,
+      projectPath: conversation.projectPath ?? (workspace.project?.path ?? null),
       title:
         conversation.messages.length === 0
           ? makeConversationTitle(userMessage.content)
@@ -1052,6 +1136,7 @@ function dispatchMessage(
   const history = [...conversation.messages, userMessage];
   const updatedConversation: Conversation = {
     ...conversation,
+    projectPath: conversation.projectPath ?? (workspace.project?.path ?? null),
     title:
       conversation.messages.length === 0
         ? makeConversationTitle(userMessage.content)
@@ -1135,6 +1220,8 @@ function normalizeAgent(raw: Agent, index = 0): Agent {
         : undefined,
     pinned: kind !== 'group' && raw.pinned === true,
     hidden: kind !== 'group' && raw.hidden === true,
+    silentTools:
+      kind !== 'group' && typeof raw.silentTools === 'boolean' ? raw.silentTools : undefined,
     createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date().toISOString(),
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
   };
@@ -1287,32 +1374,32 @@ function sanitizeWorkspaces(input: unknown): Record<string, UserWorkspace> {
         ? raw.activeAgentId
         : (agents[0]?.id ?? null);
 
-    let project: ProjectRef | null = null;
-    if (raw.project && typeof raw.project === 'object') {
-      const candidate = raw.project as Partial<ProjectRef>;
-      if (
-        typeof candidate.path === 'string' &&
-        candidate.path.trim().length > 0 &&
-        candidate.path.length <= 4096
-      ) {
-        const path = candidate.path.trim();
-        project = {
-          path,
-          name:
-            typeof candidate.name === 'string' && candidate.name.trim().length > 0
-              ? candidate.name.trim().slice(0, 120)
-              : path.split(/[\\/]/).filter(Boolean).pop() || 'Proyecto',
-        };
-      }
-    }
+    const activeProject =
+      normalizeProjectRef(raw.project) ??
+      normalizeProjectRef(
+        Array.isArray(raw.projects)
+          ? raw.projects.find(
+              (item) =>
+                item &&
+                typeof item === 'object' &&
+                (item as Partial<ProjectRef>).path === raw.activeProjectPath,
+            )
+          : null,
+      );
+    const projects = normalizeProjects(raw.projects, activeProject);
 
     result[userId] = {
       initialized: raw.initialized !== false,
       agents,
-      conversations,
+      conversations: conversations.map((conversation) => ({
+        ...conversation,
+        projectPath: conversation.projectPath ?? activeProject?.path ?? null,
+      })),
       activeAgentId,
       activeConversationByAgent,
-      project,
+      project: activeProject,
+      projects,
+      activeProjectPath: activeProject?.path ?? null,
       opencodeEnabled: raw.opencodeEnabled !== false,
       opencodeModel:
         typeof raw.opencodeModel === 'string' &&
@@ -1322,6 +1409,7 @@ function sanitizeWorkspaces(input: unknown): Record<string, UserWorkspace> {
           ? raw.opencodeModel.trim()
           : undefined,
       fastMode: raw.fastMode !== false,
+      silentTools: raw.silentTools === true,
       skills: normalizeSkills(raw.skills),
       routines: normalizeRoutines(
         raw.routines,
@@ -1388,12 +1476,13 @@ export const useWorkspaceStore = create<WorkspaceState>()(
           avatar,
           kind: 'bot',
           skillIds,
+          ...(draft.silentTools !== undefined ? { silentTools: draft.silentTools } : {}),
           pinned: false,
           hidden: false,
           createdAt: now,
           updatedAt: now,
         };
-        const conversation = createConversation(agent.id, now);
+        const conversation = createConversation(agent.id, now, workspace.project?.path ?? null);
         set((state) => {
           const current = state.workspaces[userId];
           if (!current) return {};
@@ -1465,6 +1554,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
                               ),
                             }
                           : {}),
+                        silentTools: draft.silentTools,
                         updatedAt: now,
                       }
                     : agent,
@@ -1505,13 +1595,14 @@ export const useWorkspaceStore = create<WorkspaceState>()(
           kind: 'bot',
           // La copia hereda permisos de habilidades, no memoria aprendida ni historial.
           skillIds: source.skillIds ? [...source.skillIds] : undefined,
+          ...(source.silentTools !== undefined ? { silentTools: source.silentTools } : {}),
           memories: [],
           pinned: false,
           hidden: false,
           createdAt: now,
           updatedAt: now,
         };
-        const conversation = createConversation(copy.id, now);
+        const conversation = createConversation(copy.id, now, workspace.project?.path ?? null);
         set((state) => {
           const current = state.workspaces[userId];
           if (!current) return {};
@@ -1616,7 +1707,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
           createdAt: now,
           updatedAt: now,
         };
-        const conversation = createConversation(group.id, now);
+        const conversation = createConversation(group.id, now, workspace.project?.path ?? null);
         set((state) => {
           const current = state.workspaces[userId];
           if (!current) return {};
@@ -2114,23 +2205,46 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         set((state) => {
           const workspace = state.workspaces[userId];
           if (!workspace) return {};
-          const clean =
-            project &&
-            typeof project.path === 'string' &&
-            project.path.trim().length > 0 &&
-            project.path.length <= 4096
-              ? {
-                  path: project.path.trim(),
-                  name:
-                    project.name.trim().slice(0, 120) ||
-                    project.path.split(/[\\/]/).filter(Boolean).pop() ||
-                    'Proyecto',
-                }
-              : null;
+          const clean = normalizeProjectRef(project);
           return {
             workspaces: {
               ...state.workspaces,
-              [userId]: { ...workspace, project: clean },
+              [userId]: applyActiveProject(workspace, clean),
+            },
+          };
+        });
+      },
+
+      selectProject: (userId, projectPath) => {
+        set((state) => {
+          const workspace = state.workspaces[userId];
+          if (!workspace) return {};
+          const projects = normalizeProjects(workspace.projects, workspace.project ?? null);
+          const target = projects.find((item) => item.path === projectPath) ?? null;
+          if (!target) return {};
+          return {
+            workspaces: {
+              ...state.workspaces,
+              [userId]: applyActiveProject(workspace, target, projects),
+            },
+          };
+        });
+      },
+
+      removeProject: (userId, projectPath) => {
+        set((state) => {
+          const workspace = state.workspaces[userId];
+          if (!workspace) return {};
+          const currentProjects = normalizeProjects(workspace.projects, workspace.project ?? null);
+          const remaining = currentProjects.filter((item) => item.path !== projectPath);
+          const nextActive =
+            workspace.project?.path === projectPath
+              ? (remaining[remaining.length - 1] ?? null)
+              : (workspace.project ?? null);
+          return {
+            workspaces: {
+              ...state.workspaces,
+              [userId]: applyActiveProject(workspace, nextActive, remaining),
             },
           };
         });
@@ -2180,6 +2294,19 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         });
       },
 
+      setSilentTools: (userId, enabled) => {
+        set((state) => {
+          const workspace = state.workspaces[userId];
+          if (!workspace) return {};
+          return {
+            workspaces: {
+              ...state.workspaces,
+              [userId]: { ...workspace, silentTools: enabled },
+            },
+          };
+        });
+      },
+
       restoreWorkspace: (userId, workspace) => {
         const current = get().workspaces[userId];
         if (current) {
@@ -2218,7 +2345,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         }
         if (current) abortRun(current.id);
         const now = new Date().toISOString();
-        const conversation = createConversation(agentId, now);
+        const conversation = createConversation(agentId, now, workspace.project?.path ?? null);
         set((state) => {
           const latest = state.workspaces[userId];
           if (!latest) return {};
@@ -2421,6 +2548,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         assistantMessageId,
         toolCallId,
         decision,
+        editedInput,
       ) => {
         const run = activeRuns.get(conversationId);
         const resolver = run?.approvals.get(toolCallId);
@@ -2432,7 +2560,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
           .find((item) => item.id === conversationId)
           ?.messages.find((item) => item.id === assistantMessageId);
         if (!message) return;
-        resolver(decision);
+        resolver({ decision, editedInput });
       },
 
       retryAssistantMessage: (userId, conversationId, assistantMessageId) => {

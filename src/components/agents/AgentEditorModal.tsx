@@ -36,6 +36,7 @@ const EMPTY_DRAFT: AgentDraft = {
   systemPrompt: '',
   color: 'amber',
   avatar: 'azul-blob',
+  silentTools: undefined,
 };
 
 export function AgentEditorModal({
@@ -67,6 +68,7 @@ export function AgentEditorModal({
             systemPrompt: agent.systemPrompt,
             color: agent.color,
             avatar: agent.avatar,
+            silentTools: agent.silentTools,
           }
         : {
             ...EMPTY_DRAFT,
@@ -108,6 +110,7 @@ export function AgentEditorModal({
       color: draft.color,
       avatar: draft.avatar,
       skillIds: selectedSkillIds,
+      silentTools: draft.silentTools,
     });
     onClose();
   };
@@ -297,6 +300,41 @@ export function AgentEditorModal({
             El bot solo recibe en su prompt las habilidades marcadas aquí. Si una habilidad declara
             herramientas, estas se cargan dinámicamente cuando la habilidad aplica o mediante{' '}
             <span className="font-mono text-ink-3">search_tools</span>.
+          </p>
+        </div>
+
+        <div>
+          <label
+            htmlFor="agent-tool-mode"
+            className="mb-1.5 block text-[12.5px] font-medium text-ink-2"
+          >
+            Panel de herramientas
+          </label>
+          <select
+            id="agent-tool-mode"
+            value={
+              draft.silentTools === undefined
+                ? 'inherit'
+                : draft.silentTools
+                  ? 'silent'
+                  : 'show'
+            }
+            onChange={(event) => {
+              const value = event.target.value;
+              setDraft((current) => ({
+                ...current,
+                silentTools: value === 'inherit' ? undefined : value === 'silent',
+              }));
+            }}
+            className="h-11 w-full appearance-none rounded-[11px] border border-line-strong bg-[#1c1c1c] px-3.5 text-[13px] text-ink outline-none focus:border-accent/55"
+          >
+            <option value="inherit">Heredar ajuste global</option>
+            <option value="show">Mostrar actividad de herramientas</option>
+            <option value="silent">Modo silencioso (solo progreso y errores)</option>
+          </select>
+          <p className="mt-1.5 text-[11.5px] leading-relaxed text-ink-4">
+            En modo silencioso las herramientas se ocultan durante la respuesta; las aprobaciones
+            pendientes y los errores siguen siendo visibles.
           </p>
         </div>
 

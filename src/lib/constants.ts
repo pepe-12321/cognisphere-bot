@@ -11,7 +11,7 @@ export const PRIVACY_VERSION = '1.0';
 export const PRIVACY_EFFECTIVE_DATE = '29 de diciembre de 2026';
 
 export const LEGAL_CONTACT_EMAIL =
-  (import.meta.env.VITE_LEGAL_CONTACT_EMAIL ?? '').trim() || 'legal@cognisphere.app';
+  (import.meta.env.VITE_LEGAL_CONTACT_EMAIL ?? '').trim() || 'dariopro.1212@gmail.com';
 
 export const STORAGE_KEY = 'cognisphere.local.v1';
 export const SESSION_STORAGE_KEY = 'cognisphere.auth.session';

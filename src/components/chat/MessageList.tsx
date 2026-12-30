@@ -14,7 +14,13 @@ interface MessageListProps {
   messages: Message[];
   conversationId: string;
   isThreadView?: boolean;
-  onResolveTool: (messageId: string, toolCallId: string, decision: ToolDecision) => void;
+  silentTools?: boolean;
+  onResolveTool: (
+    messageId: string,
+    toolCallId: string,
+    decision: ToolDecision,
+    editedInput?: string,
+  ) => void;
   onAnswerQuestion: (messageId: string, toolCallId: string, answer: string | null) => void;
   onRetry: (messageId: string) => void;
   onReply: (messageId: string) => void;
@@ -168,6 +174,7 @@ interface SharedMessageProps {
   replyPreview: ReplyPreview | null;
   replyCount: number;
   isThreadView: boolean;
+  silentTools?: boolean;
   onReply: (messageId: string) => void;
   onReact: (messageId: string, emoji: string) => void;
   onOpenThread: (messageId: string) => void;
@@ -181,6 +188,7 @@ function AssistantMessageComponent({
   replyPreview,
   replyCount,
   isThreadView,
+  silentTools = false,
   onResolveTool,
   onAnswerQuestion,
   onRetry,
@@ -192,7 +200,12 @@ function AssistantMessageComponent({
   agent: Agent;
   agents: Agent[];
   index: number;
-  onResolveTool: (messageId: string, toolCallId: string, decision: ToolDecision) => void;
+  onResolveTool: (
+    messageId: string,
+    toolCallId: string,
+    decision: ToolDecision,
+    editedInput?: string,
+  ) => void;
   onAnswerQuestion: (messageId: string, toolCallId: string, answer: string | null) => void;
   onRetry: (messageId: string) => void;
 }) {
@@ -229,6 +242,7 @@ function AssistantMessageComponent({
           messageId={message.id}
           toolCalls={toolCalls}
           isStreaming={isStreaming}
+          silent={silentTools}
           onResolveTool={onResolveTool}
           onAnswerQuestion={onAnswerQuestion}
         />
@@ -341,6 +355,7 @@ export function MessageList({
   messages,
   conversationId,
   isThreadView = false,
+  silentTools = false,
   onResolveTool,
   onAnswerQuestion,
   onRetry,
@@ -360,8 +375,8 @@ export function MessageList({
     )
     .join('|');
   const handleResolveTool = useCallback(
-    (messageId: string, toolCallId: string, decision: ToolDecision) => {
-      onResolveTool(messageId, toolCallId, decision);
+    (messageId: string, toolCallId: string, decision: ToolDecision, editedInput?: string) => {
+      onResolveTool(messageId, toolCallId, decision, editedInput);
     },
     [onResolveTool],
   );
@@ -462,6 +477,7 @@ export function MessageList({
               replyPreview={replyPreviewFor(message)}
               replyCount={0}
               isThreadView={isThreadView}
+              silentTools={silentTools}
               onReply={handleReply}
               onReact={handleReact}
               onOpenThread={handleOpenThread}
@@ -476,6 +492,7 @@ export function MessageList({
               replyPreview={replyPreviewFor(message)}
               replyCount={replyCounts.get(message.id) ?? 0}
               isThreadView={isThreadView}
+              silentTools={silentTools}
               onResolveTool={handleResolveTool}
               onAnswerQuestion={handleAnswerQuestion}
               onRetry={handleRetry}

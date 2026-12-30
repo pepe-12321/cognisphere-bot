@@ -65,8 +65,11 @@ export function createStarterWorkspace(): UserWorkspace {
       [reviewer.agent.id]: reviewer.conversation.id,
     },
     project: null,
+    projects: [],
+    activeProjectPath: null,
     opencodeEnabled: true,
     fastMode: true,
+    silentTools: false,
   };
 }
 
@@ -78,7 +81,10 @@ export function createEmptyWorkspace(): UserWorkspace {
     activeAgentId: null,
     activeConversationByAgent: {},
     project: null,
+    projects: [],
+    activeProjectPath: null,
     opencodeEnabled: true,
     fastMode: true,
+    silentTools: false,
   };
 }

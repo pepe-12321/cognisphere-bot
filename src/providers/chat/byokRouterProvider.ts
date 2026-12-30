@@ -22,8 +22,11 @@ import {
   executeMcpTool,
   getMcpTool,
   openAiToolDefinitions,
+  readProjectFileText,
   type McpToolSpec,
 } from '../../lib/mcp';
+import { createUnifiedDiff } from '../../lib/diff';
+import { parseToolDecision } from '../../lib/toolDecision';
 import {
   callMcpTool,
   listAllMcpTools,
@@ -438,6 +441,27 @@ function asksToMessageAnotherBot(request: ChatRequest): boolean {
   return mentionsBot && AGENT_DELEGATION_INTENT.test(request.prompt);
 }
 
+function buildOpenCodePlanSteps(userPrompt: string): string[] {
+  const cleaned = userPrompt
+    .split('\n')
+    .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim())
+    .filter((line) => line.length >= 12 && line.length <= 180);
+  const actionable = cleaned
+    .filter((line) =>
+      /analiz|revis|crear|añad|edit|actualiz|ejecut|compil|probar|valid|document|refactor|arregl|fix|implement|test|migr/i.test(
+        line,
+      ),
+    )
+    .slice(0, 4);
+  if (actionable.length >= 2) return actionable;
+  return [
+    'Analizar el proyecto y localizar los archivos relevantes',
+    'Preparar los cambios propuestos y revisar riesgos',
+    'Aplicar las ediciones necesarias',
+    'Ejecutar validaciones o pruebas y resumir el resultado',
+  ];
+}
+
 async function tryOpenCodeDelegation(
   request: ChatRequest,
   handlers: ChatHandlers,
@@ -453,44 +477,47 @@ async function tryOpenCodeDelegation(
   if (!status.available) return false;
 
   const project = request.project;
-  const prompt = buildOpenCodePrompt(request);
+  const basePrompt = buildOpenCodePrompt(request);
+  const planSteps = buildOpenCodePlanSteps(request.prompt);
   const now = new Date().toISOString();
   const approvalId = `opencode_${makeOpenCodeRequestId()}`;
   const configuredModel = request.opencodeModel?.trim() || null;
   const approvalCall: ToolCall = {
     id: approvalId,
     kind: 'opencode',
-    title: 'OpenCode · programar en el proyecto',
+    title: 'Plan de ejecución · OpenCode',
     target: project.name,
     description:
       (status.version
         ? `OpenCode ${status.version} ejecutará la tarea en la carpeta vinculada con su configuración y servidores MCP.`
         : 'OpenCode ejecutará la tarea en la carpeta vinculada con su configuración y servidores MCP.') +
       (configuredModel ? ` Modelo forzado: ${configuredModel}.` : ''),
-    input: truncateForUi(prompt).slice(0, 800),
+    input: basePrompt.slice(0, 12000),
+    plan: planSteps,
     requiresApproval: true,
     status: 'pending',
     createdAt: now,
   };
 
-  let decision: 'approved' | 'rejected' | void = undefined;
+  let decision: { approved: boolean; editedInput?: string } = { approved: false };
   if (handlers.onToolCall) {
-    decision = await Promise.resolve(handlers.onToolCall(approvalCall));
+    decision = parseToolDecision(await Promise.resolve(handlers.onToolCall(approvalCall)));
   }
   throwIfAborted(signal);
-  if (decision !== 'approved') {
+  if (!decision.approved) {
     await Promise.resolve(
       handlers.onToolCall?.({
         ...approvalCall,
         status: 'rejected',
-        output: 'El usuario rechazó ejecutar OpenCode.',
+        output: 'El usuario canceló el plan de ejecución de OpenCode.',
       }),
     );
     handlers.onTextDelta('Entendido: no ejecuté OpenCode ni modifiqué el proyecto.');
     return true;
   }
 
-  const runningCall: ToolCall = { ...approvalCall, status: 'running' };
+  const prompt = decision.editedInput?.trim() || basePrompt;
+  const runningCall: ToolCall = { ...approvalCall, status: 'running', input: prompt.slice(0, 12000) };
   await Promise.resolve(handlers.onToolCall?.(runningCall));
   throwIfAborted(signal);
 
@@ -1312,9 +1339,11 @@ export class ByokRouterProvider implements ChatProvider {
             memoryResult = failureReason;
           } else {
             // Aprobación humana explícita mediante la tarjeta de herramienta.
-            const decision = await Promise.resolve(handlers.onToolCall?.(memoryCall));
+            const decision = parseToolDecision(
+              await Promise.resolve(handlers.onToolCall?.(memoryCall)),
+            );
             throwIfAborted(signal);
-            if (decision !== 'approved') {
+            if (!decision.approved) {
               memoryResult = isRemember
                 ? 'El usuario rechazó guardar este recuerdo. No se ha guardado.'
                 : 'El usuario rechazó olvidar esos recuerdos. No se ha modificado la memoria.';
@@ -1611,6 +1640,19 @@ export class ByokRouterProvider implements ChatProvider {
         const requiresApproval = external
           ? mcpToolRequiresApproval(external)
           : (spec?.requiresApproval ?? true);
+        let writeDiff: string | undefined;
+        if (
+          !parseError &&
+          !external &&
+          spec?.name === 'write_file' &&
+          project &&
+          typeof parsedArgs.path === 'string' &&
+          typeof parsedArgs.content === 'string'
+        ) {
+          const before = await readProjectFileText(project.path, parsedArgs.path);
+          const diff = createUnifiedDiff(parsedArgs.path, before, parsedArgs.content);
+          if (diff.unified) writeDiff = diff.unified;
+        }
         const now = new Date().toISOString();
         const baseCall: ToolCall = {
           id: wireCall.id,
@@ -1626,6 +1668,7 @@ export class ByokRouterProvider implements ChatProvider {
           requiresApproval,
           status: parseError ? 'failed' : requiresApproval ? 'pending' : 'running',
           output: parseError ?? undefined,
+          ...(writeDiff ? { diff: writeDiff } : {}),
           createdAt: now,
         };
 
@@ -1656,9 +1699,11 @@ export class ByokRouterProvider implements ChatProvider {
         } else {
           let approved = !requiresApproval;
           if (requiresApproval) {
-            const decision = await Promise.resolve(handlers.onToolCall?.(baseCall));
+            const decision = parseToolDecision(
+              await Promise.resolve(handlers.onToolCall?.(baseCall)),
+            );
             throwIfAborted(signal);
-            approved = decision === 'approved';
+            approved = decision.approved;
           } else {
             await Promise.resolve(handlers.onToolCall?.(baseCall));
             throwIfAborted(signal);
@@ -1692,6 +1737,9 @@ export class ByokRouterProvider implements ChatProvider {
                     ...baseCall,
                     status: callResult.isError ? 'failed' : 'completed',
                     output: truncateForUi(toolResult),
+                    ...(callResult.images && callResult.images.length > 0
+                      ? { images: callResult.images }
+                      : {}),
                   }),
                 );
               } else if (spec && project) {

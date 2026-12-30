@@ -120,11 +120,22 @@ pub struct McpToolsBundle {
     errors: Vec<McpServerError>,
 }
 
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct McpCallImage {
+    mime_type: String,
+    data_url: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    alt: Option<String>,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct McpCallResult {
     is_error: bool,
     text: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    images: Vec<McpCallImage>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -468,6 +479,15 @@ impl StdioClient {
         self.alive.store(false, Ordering::SeqCst);
         if let Ok(mut child) = self.child.lock() {
             if let Some(child) = child.as_mut() {
+                #[cfg(target_os = "windows")]
+                {
+                    let pid = child.id().to_string();
+                    let _ = std::process::Command::new("taskkill")
+                        .args(["/PID", pid.as_str(), "/T", "/F"])
+                        .stdout(std::process::Stdio::null())
+                        .stderr(std::process::Stdio::null())
+                        .status();
+                }
                 let _ = child.kill();
                 let _ = child.wait();
             }
@@ -786,6 +806,7 @@ fn parse_call_result(result: &Value) -> McpCallResult {
         .and_then(|value| value.as_bool())
         .unwrap_or(false);
     let mut parts: Vec<String> = Vec::new();
+    let mut images: Vec<McpCallImage> = Vec::new();
     if let Some(content) = result.get("content").and_then(|value| value.as_array()) {
         for item in content {
             let kind = item.get("type").and_then(|value| value.as_str()).unwrap_or("");
@@ -804,7 +825,37 @@ fn parse_call_result(result: &Value) -> McpCallResult {
                         parts.push(text.to_string());
                     }
                 }
-                "image" | "audio" => parts.push(format!("[{kind} MCP omitido]")),
+                "image" => {
+                    let mime = item
+                        .get("mimeType")
+                        .and_then(|value| value.as_str())
+                        .unwrap_or("image/png")
+                        .trim()
+                        .to_lowercase();
+                    let data = item.get("data").and_then(|value| value.as_str()).unwrap_or("");
+                    let allowed = matches!(
+                        mime.as_str(),
+                        "image/png" | "image/jpeg" | "image/jpg" | "image/webp" | "image/gif"
+                    );
+                    if allowed
+                        && !data.is_empty()
+                        && data.len() <= 12 * 1024 * 1024
+                        && data.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '=' | '-' | '_'))
+                    {
+                        images.push(McpCallImage {
+                            mime_type: mime.clone(),
+                            data_url: format!("data:{mime};base64,{data}"),
+                            alt: item
+                                .get("alt")
+                                .and_then(|value| value.as_str())
+                                .map(|value| value.chars().take(200).collect()),
+                        });
+                        parts.push(format!("[imagen MCP adjunta: {mime}]"));
+                    } else {
+                        parts.push("[imagen MCP omitida]".to_string());
+                    }
+                }
+                "audio" => parts.push("[audio MCP omitido]".to_string()),
                 _ => {
                     if let Some(text) = item.get("text").and_then(|value| value.as_str()) {
                         parts.push(text.to_string());
@@ -826,7 +877,7 @@ fn parse_call_result(result: &Value) -> McpCallResult {
         truncated.push_str("\n… (salida MCP truncada)");
         text = truncated;
     }
-    McpCallResult { is_error, text }
+    McpCallResult { is_error, text, images }
 }
 
 // ── Cliente HTTP Streamable MCP ─────────────────────────────────────────────
@@ -1235,7 +1286,23 @@ mod tests {
         }));
         assert!(!result.is_error);
         assert!(result.text.contains("Archivo leído"));
-        assert!(result.text.contains("image MCP omitido"));
+        assert!(result.text.contains("imagen MCP adjunta"));
+        assert_eq!(result.images.len(), 1);
+        assert_eq!(result.images[0].mime_type, "image/png");
+        assert!(result.images[0].data_url.starts_with("data:image/png;base64,abc"));
+    }
+
+    #[test]
+    fn omite_imagenes_mcp_invalidas_o_peligrosas() {
+        let result = parse_call_result(&json!({
+            "content": [
+                { "type": "image", "data": "<script>", "mimeType": "image/svg+xml" },
+                { "type": "image", "data": "abc", "mimeType": "text/html" }
+            ],
+            "isError": false
+        }));
+        assert!(result.images.is_empty());
+        assert!(result.text.contains("imagen MCP omitida"));
     }
 
     #[cfg(unix)]

@@ -15,9 +15,12 @@ import {
 } from 'lucide-react';
 import {
   APPROVAL_POLICY_LABELS,
+  MCP_CATEGORY_ORDER,
   MCP_PRESETS,
+  MCP_PRESET_STATUS_LABELS,
   deleteMcpServer,
   getMcpPreset,
+  getMcpPresetStatus,
   listMcpServerTools,
   loadMcpServers,
   parseArgsText,
@@ -25,6 +28,7 @@ import {
   saveMcpServer,
   type McpApprovalPolicy,
   type McpServerInput,
+  type McpServerPreset,
   type McpServerPublic,
 } from '../../lib/mcpServers';
 import { pickProjectFolder } from '../../lib/mcp';
@@ -180,6 +184,17 @@ export function McpSettings({ userId }: McpSettingsProps) {
     setFormOpen(true);
   };
 
+  const handlePresetClick = (preset: McpServerPreset) => {
+    const status = getMcpPresetStatus(preset);
+    if (status === 'coming_soon') {
+      toast.info(
+        `«${preset.name}» estará disponible próximamente${preset.plannedFields?.length ? ` · requiere ${preset.plannedFields.join(', ')}` : ''}.`,
+      );
+      return;
+    }
+    openNew(preset.id);
+  };
+
   const openEdit = (server: McpServerPublic) => {
     const preset = getMcpPreset(server.presetId);
     const formPresetId = MCP_PRESETS.some((item) => item.id === server.presetId)
@@ -247,6 +262,10 @@ export function McpSettings({ userId }: McpSettingsProps) {
       return;
     }
     const preset = getMcpPreset(form.presetId);
+    if (getMcpPresetStatus(preset) === 'coming_soon') {
+      setFormError(`«${preset.name}» estará disponible próximamente; elige otro preset o Servidor personalizado.`);
+      return;
+    }
     const currentTarget = serverTargetSignature({
       presetId: form.presetId,
       transport: form.transport,
@@ -494,6 +513,90 @@ export function McpSettings({ userId }: McpSettingsProps) {
           <div className="mb-2 flex items-center justify-between gap-2">
             <p className="flex items-center gap-1.5 text-[12.5px] font-medium text-ink-2">
               <Wrench className="h-3.5 w-3.5 text-ink-4" />
+              Catálogo de presets
+              <span className="rounded-full border border-line bg-panel px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.08em] text-ink-4">
+                {MCP_PRESETS.filter((preset) => preset.id !== 'custom').length} servidores
+              </span>
+            </p>
+          </div>
+          <div className="space-y-3">
+            {MCP_CATEGORY_ORDER.map((category) => {
+              const presets = MCP_PRESETS.filter(
+                (preset) => preset.id !== 'custom' && preset.category === category,
+              );
+              if (presets.length === 0) return null;
+              return (
+                <div key={category}>
+                  <p className="mb-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-ink-4">
+                    {category}
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {presets.map((preset) => {
+                      const status = getMcpPresetStatus(preset);
+                      const comingSoon = status === 'coming_soon';
+                      return (
+                        <div
+                          key={preset.id}
+                          className="flex flex-col rounded-xl border border-line bg-panel/40 p-3"
+                          data-mcp-preset={preset.id}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-[12px] font-medium text-ink-2">{preset.name}</p>
+                              <p className="mt-1 text-[11px] leading-relaxed text-ink-4">
+                                {preset.description}
+                              </p>
+                            </div>
+                            <span
+                              className={cn(
+                                'shrink-0 rounded-full border px-2 py-0.5 font-mono text-[8px] uppercase tracking-[0.06em]',
+                                status === 'available'
+                                  ? 'border-[#2f4034] bg-positive-soft/60 text-positive'
+                                  : status === 'requires_key'
+                                    ? 'border-[#4a3524] bg-accent-soft/60 text-accent'
+                                    : 'border-line bg-canvas text-ink-4',
+                              )}
+                            >
+                              {MCP_PRESET_STATUS_LABELS[status]}
+                            </span>
+                          </div>
+                          {preset.plannedFields?.length ? (
+                            <div className="mt-2 flex flex-wrap gap-1">
+                              {preset.plannedFields.map((field) => (
+                                <span
+                                  key={field}
+                                  className="rounded border border-line bg-canvas px-1.5 py-px font-mono text-[8.5px] text-ink-4"
+                                >
+                                  {field}
+                                </span>
+                              ))}
+                            </div>
+                          ) : null}
+                          <div className="mt-auto pt-2.5">
+                            <Button
+                              size="sm"
+                              variant={comingSoon ? 'secondary' : 'primary'}
+                              disabled={comingSoon}
+                              onClick={() => handlePresetClick(preset)}
+                              className="h-7 rounded-lg px-2.5 text-[11px]"
+                            >
+                              {comingSoon ? 'Próximamente' : status === 'requires_key' ? 'Configurar' : 'Instalar'}
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="flex items-center gap-1.5 text-[12.5px] font-medium text-ink-2">
+              <Wrench className="h-3.5 w-3.5 text-ink-4" />
               Servidores MCP externos
               <span className="rounded-full border border-line bg-panel px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.08em] text-ink-4">
                 {activeServerCount} activos
@@ -521,7 +624,9 @@ export function McpSettings({ userId }: McpSettingsProps) {
                 en tu equipo y sus credenciales viven en el keychain.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
-                {MCP_PRESETS.filter((preset) => preset.id !== 'custom').map((preset) => (
+                {MCP_PRESETS.filter(
+                  (preset) => preset.id !== 'custom' && getMcpPresetStatus(preset) !== 'coming_soon',
+                ).map((preset) => (
                   <button
                     key={preset.id}
                     type="button"
@@ -683,11 +788,14 @@ export function McpSettings({ userId }: McpSettingsProps) {
               onChange={(event) => applyPreset(event.target.value)}
               className="h-11 w-full appearance-none rounded-[11px] border border-line-strong bg-[#1c1c1c] px-3.5 text-[13px] text-ink outline-none focus:border-line-strong"
             >
-              {MCP_PRESETS.map((preset) => (
-                <option key={preset.id} value={preset.id}>
-                  {preset.name}
-                </option>
-              ))}
+              {MCP_PRESETS.map((preset) => {
+                const comingSoon = getMcpPresetStatus(preset) === 'coming_soon';
+                return (
+                  <option key={preset.id} value={preset.id} disabled={comingSoon}>
+                    {preset.name}{comingSoon ? ' · Próximamente' : ''}
+                  </option>
+                );
+              })}
             </select>
             <p className="mt-1.5 text-[11.5px] leading-relaxed text-ink-4">
               {getMcpPreset(form.presetId).description}

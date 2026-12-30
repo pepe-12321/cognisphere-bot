@@ -13,11 +13,14 @@ import {
   Unplug,
   Wrench,
 } from 'lucide-react';
+import type { ProjectRef } from '../../types';
 import { MCP_TOOLS, pickProjectFolder, validateProjectFolder } from '../../lib/mcp';
+import { cn } from '../../lib/utils';
 import { isTauri } from '../../lib/tauri';
 import { useWorkspace } from '../../providers/workspace/WorkspaceProvider';
 import { useToast } from '../ui/Toast';
 import { Button } from '../ui/Button';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Input } from '../ui/Field';
 import { Modal } from '../ui/Modal';
 
@@ -37,11 +40,12 @@ const TOOL_ICONS = {
 } as const;
 
 export function ProjectModal({ open, onClose }: ProjectModalProps) {
-  const { project, actions } = useWorkspace();
+  const { project, projects, actions } = useWorkspace();
   const toast = useToast();
   const [manualPath, setManualPath] = useState(project?.path ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingRemove, setPendingRemove] = useState<ProjectRef | null>(null);
   const desktop = isTauri();
 
   useEffect(() => {
@@ -84,13 +88,17 @@ export function ProjectModal({ open, onClose }: ProjectModalProps) {
     }
   };
 
-  const handleUnlink = () => {
-    actions.setProject(null);
-    setManualPath('');
-    toast.success('Carpeta desvinculada. Las herramientas MCP quedan inactivas.');
+  const handleRemove = () => {
+    if (!pendingRemove) return;
+    const removed = pendingRemove;
+    actions.removeProject(removed.path);
+    if (removed.path === project?.path) setManualPath('');
+    setPendingRemove(null);
+    toast.success(`Proyecto «${removed.name}» cerrado de este espacio.`);
   };
 
   return (
+    <>
     <Modal
       open={open}
       onClose={onClose}
@@ -104,43 +112,94 @@ export function ProjectModal({ open, onClose }: ProjectModalProps) {
       }
     >
       <div className="space-y-5">
-        {project ? (
-          <div className="rounded-xl border border-[#2e4034] bg-positive-soft/40 p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex min-w-0 items-start gap-3">
-                <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#2f4034] bg-positive-soft text-positive">
-                  <FolderOpen className="h-4 w-4" strokeWidth={1.8} />
-                </span>
-                <div className="min-w-0">
-                  <p className="flex items-center gap-1.5 truncate text-[13px] font-semibold text-ink">
-                    {project.name}
-                    <span className="inline-flex items-center gap-1 rounded-full border border-[#2f4034] bg-panel px-1.5 py-px font-mono text-[9px] uppercase tracking-[0.1em] text-positive">
-                      <Check className="h-2.5 w-2.5" /> activo
-                    </span>
-                  </p>
-                  <p
-                    className="mt-1 break-all font-mono text-[10.5px] leading-relaxed text-ink-3"
-                    title={project.path}
-                  >
-                    {project.path}
-                  </p>
-                </div>
-              </div>
-              <Button
-                size="sm"
-                variant="danger-ghost"
-                onClick={handleUnlink}
-                className="shrink-0"
-              >
-                <Unplug className="h-3.5 w-3.5" />
-                Desvincular
-              </Button>
-            </div>
-            <p className="mt-3 flex items-start gap-2 text-[11.5px] leading-relaxed text-ink-4">
-              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-positive" />
-              Solo las herramientas MCP pueden tocar esta carpeta, siempre dentro de su ruta. Las
-              escrituras y comandos se muestran como tarjeta y esperan tu aprobación.
+        {projects.length > 0 ? (
+          <div className="space-y-2">
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-4">
+              Tus proyectos · {projects.length}
             </p>
+            {projects.map((item) => {
+              const active = item.path === project?.path;
+              return (
+                <div
+                  key={item.path}
+                  className={cn(
+                    'rounded-xl border p-3.5 transition-colors',
+                    active
+                      ? 'border-[#2e4034] bg-positive-soft/40'
+                      : 'border-line bg-panel/40 hover:border-line-strong',
+                  )}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (active) return;
+                        actions.selectProject(item.path);
+                        setManualPath(item.path);
+                        toast.success(`Proyecto «${item.name}» activado.`);
+                      }}
+                      className="flex min-w-0 flex-1 items-start gap-3 text-left"
+                      title={active ? item.path : `Cambiar al proyecto ${item.name}`}
+                    >
+                      <span
+                        className={cn(
+                          'mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border',
+                          active
+                            ? 'border-[#2f4034] bg-positive-soft text-positive'
+                            : 'border-line bg-panel text-ink-3',
+                        )}
+                      >
+                        <FolderOpen className="h-4 w-4" strokeWidth={1.8} />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="flex items-center gap-1.5 truncate text-[13px] font-semibold text-ink">
+                          {item.name}
+                          {active ? (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-[#2f4034] bg-panel px-1.5 py-px font-mono text-[9px] uppercase tracking-[0.1em] text-positive">
+                              <Check className="h-2.5 w-2.5" /> activo
+                            </span>
+                          ) : null}
+                        </span>
+                        <span className="mt-1 block break-all font-mono text-[10.5px] leading-relaxed text-ink-3">
+                          {item.path}
+                        </span>
+                      </span>
+                    </button>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {!active ? (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            actions.selectProject(item.path);
+                            setManualPath(item.path);
+                            toast.success(`Proyecto «${item.name}» activado.`);
+                          }}
+                        >
+                          Usar
+                        </Button>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => setPendingRemove(item)}
+                        aria-label={`Quitar ${item.name}`}
+                        title="Quitar proyecto de la lista"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-4 transition-colors hover:bg-danger-soft hover:text-danger"
+                      >
+                        <Unplug className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  {active ? (
+                    <p className="mt-3 flex items-start gap-2 text-[11.5px] leading-relaxed text-ink-4">
+                      <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-positive" />
+                      Cada proyecto conserva su propio historial y contexto de herramientas. Solo
+                      las herramientas MCP pueden tocar esta carpeta, siempre dentro de su ruta.
+                    </p>
+                  ) : null}
+                </div>
+              );
+            })}
           </div>
         ) : (
           <div className="rounded-xl border border-dashed border-line-strong bg-panel/40 p-4">
@@ -149,11 +208,11 @@ export function ProjectModal({ open, onClose }: ProjectModalProps) {
                 <FolderPlus className="h-4 w-4" strokeWidth={1.8} />
               </span>
               <div className="min-w-0">
-                <p className="text-[13px] font-semibold text-ink">Ninguna carpeta vinculada</p>
+                <p className="text-[13px] font-semibold text-ink">Ningún proyecto abierto</p>
                 <p className="mt-1 text-[12px] leading-relaxed text-ink-3">
-                  Elige una carpeta del equipo para activar las herramientas MCP locales (leer,
-                  listar, buscar, escribir archivos, git y comandos). Los chats y el proyecto se
-                  guardan solo en tu espacio local; otros usuarios no los ven.
+                  Abre una carpeta del equipo para activar las herramientas MCP locales (leer,
+                  listar, buscar, escribir archivos, git y comandos). Puedes añadir varios proyectos
+                  y alternar entre ellos sin mezclar sus chats.
                 </p>
               </div>
             </div>
@@ -242,5 +301,15 @@ export function ProjectModal({ open, onClose }: ProjectModalProps) {
         </div>
       </div>
     </Modal>
+    <ConfirmDialog
+      open={pendingRemove !== null}
+      onCancel={() => setPendingRemove(null)}
+      onConfirm={handleRemove}
+      tone="danger"
+      title={pendingRemove ? `¿Quitar «${pendingRemove.name}»?` : '¿Quitar proyecto?'}
+      confirmLabel="Quitar proyecto"
+      description="El proyecto dejará de aparecer en la lista y sus conversaciones quedarán ocultas en este espacio. No se borran archivos de tu disco."
+    />
+    </>
   );
 }
