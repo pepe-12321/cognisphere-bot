@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Bot,
   Brain,
@@ -85,6 +85,7 @@ const STATUS_META: Record<
 
 interface ToolCallCardProps {
   call: ToolCall;
+  defaultExpanded?: boolean;
   onApprove?: () => void;
   onReject?: () => void;
   onAnswerQuestion?: (answer: string | null) => void;
@@ -92,12 +93,19 @@ interface ToolCallCardProps {
 
 export function ToolCallCard({
   call,
+  defaultExpanded,
   onApprove,
   onReject,
   onAnswerQuestion,
 }: ToolCallCardProps) {
-  const [expanded, setExpanded] = useState(call.status === 'pending' || call.kind === 'agent');
+  const [expanded, setExpanded] = useState(
+    defaultExpanded ?? (call.status === 'pending' || call.kind === 'agent'),
+  );
   const [questionAnswer, setQuestionAnswer] = useState('');
+
+  useEffect(() => {
+    if (call.status === 'pending') setExpanded(true);
+  }, [call.status]);
   const meta = STATUS_META[call.status];
   const Icon = KIND_ICONS[call.kind] ?? Wrench;
   const waitingApproval = call.status === 'pending' && call.requiresApproval;

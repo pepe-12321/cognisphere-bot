@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import {
   Check,
+  ChevronDown,
   Cpu,
   KeyRound,
   Lock,
@@ -16,7 +17,7 @@ import {
   BYOK_PRESETS,
   TASK_LABELS,
   deleteByokAccount,
-  formatModelsText,
+  detectByokProvider,
   getByokPreset,
   loadByokAccounts,
   parseModelsText,
@@ -43,7 +44,8 @@ interface AccountFormState {
   name: string;
   baseUrl: string;
   apiKey: string;
-  modelsText: string;
+  model: string;
+  extraModelsText: string;
   hasExistingKey: boolean;
   keyHint: string;
   originalProviderId?: string;
@@ -59,7 +61,8 @@ function emptyForm(providerId = 'openrouter'): AccountFormState {
     name: preset.id === 'custom' ? '' : preset.name,
     baseUrl: preset.baseUrl,
     apiKey: '',
-    modelsText: formatModelsText(preset.models),
+    model: preset.models[0] ?? '',
+    extraModelsText: '',
     hasExistingKey: false,
     keyHint: '',
   };
@@ -97,6 +100,7 @@ export function ByokSettings({ userId, secretBackend }: ByokSettingsProps) {
   const [error, setError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<AccountFormState>(() => emptyForm());
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<ByokAccountPublic | null>(null);
@@ -135,6 +139,7 @@ export function ByokSettings({ userId, secretBackend }: ByokSettingsProps) {
 
   const openNew = () => {
     setForm(emptyForm());
+    setAdvancedOpen(false);
     setFormError(null);
     setFormOpen(true);
   };
@@ -148,43 +153,71 @@ export function ByokSettings({ userId, secretBackend }: ByokSettingsProps) {
       name: account.name,
       baseUrl: account.baseUrl,
       apiKey: '',
-      modelsText: formatModelsText(account.models),
+      model: account.models[0] ?? '',
+      extraModelsText: account.models.slice(1).join('\n'),
       hasExistingKey: account.hasKey,
       keyHint: account.keyHint,
       originalProviderId: formProviderId,
       originalBaseUrl: account.baseUrl,
     });
+    setAdvancedOpen(formProviderId === 'custom');
     setFormError(null);
     setFormOpen(true);
   };
 
   const handlePresetChange = (providerId: string) => {
     const preset = getByokPreset(providerId);
+    if (preset.id === 'custom') setAdvancedOpen(true);
     setForm((current) => ({
       ...current,
       providerId: preset.id,
       name: preset.id === 'custom' ? current.name : preset.name,
       baseUrl: preset.id === 'custom' ? current.baseUrl : preset.baseUrl,
-      modelsText: preset.id === 'custom' ? current.modelsText : formatModelsText(preset.models),
+      model: preset.id === 'custom' ? current.model : (preset.models[0] ?? ''),
+      extraModelsText: preset.id === 'custom' ? current.extraModelsText : '',
     }));
+  };
+
+  const handleApiKeyChange = (value: string) => {
+    setForm((current) => {
+      if (current.id) return { ...current, apiKey: value };
+      const detected = detectByokProvider(value);
+      if (!detected || detected === current.providerId) {
+        return { ...current, apiKey: value };
+      }
+      const preset = getByokPreset(detected);
+      return {
+        ...current,
+        apiKey: value,
+        providerId: preset.id,
+        name: preset.name,
+        baseUrl: preset.baseUrl,
+        model: preset.models[0] ?? '',
+        extraModelsText: '',
+      };
+    });
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (saving) return;
-    const name = form.name.trim();
+    const preset = getByokPreset(form.providerId);
+    const name = form.name.trim() || (preset.id === 'custom' ? 'Proveedor personalizado' : preset.name);
     const baseUrl = form.baseUrl.trim();
-    const models = parseModelsText(form.modelsText);
+    const primaryModel = form.model.trim();
+    const models = Array.from(
+      new Set([primaryModel, ...parseModelsText(form.extraModelsText)].filter(Boolean)),
+    );
     if (name.length < 2) {
       setFormError('El nombre debe tener al menos 2 caracteres.');
       return;
     }
     if (!baseUrl) {
-      setFormError('Introduce la URL base del proveedor.');
+      setFormError('Introduce la URL base del proveedor en Opciones avanzadas.');
       return;
     }
-    if (models.length === 0) {
-      setFormError('Añade al menos un modelo (uno por línea o separado por comas).');
+    if (!primaryModel) {
+      setFormError('Elige un modelo o escribe su identificador.');
       return;
     }
     const normalizeUrl = (value: string) => value.trim().replace(/\/+$/, '');
@@ -200,7 +233,6 @@ export function ByokSettings({ userId, secretBackend }: ByokSettingsProps) {
       );
       return;
     }
-    const preset = getByokPreset(form.providerId);
     const canKeepExistingKey = Boolean(form.id && form.hasExistingKey && !destinationChanged);
     if (preset.requiresKey && !typingKey && !canKeepExistingKey) {
       setFormError('Introduce la API key del proveedor.');
@@ -287,6 +319,10 @@ export function ByokSettings({ userId, secretBackend }: ByokSettingsProps) {
       ((form.originalProviderId ?? form.providerId) !== form.providerId ||
         normalizeUrl(form.originalBaseUrl ?? form.baseUrl) !== normalizeUrl(form.baseUrl)),
   );
+  const activePreset = getByokPreset(form.providerId);
+  const detectedProviderId = !form.id ? detectByokProvider(form.apiKey) : null;
+  const detectedPreset = detectedProviderId ? getByokPreset(detectedProviderId) : null;
+  const showAdvanced = advancedOpen || form.providerId === 'custom';
 
   return (
     <section className="overflow-hidden rounded-xl border border-line bg-panel">
@@ -400,9 +436,11 @@ export function ByokSettings({ userId, secretBackend }: ByokSettingsProps) {
                             </span>
                           ) : null}
                         </p>
-                        <p className="mt-0.5 break-all font-mono text-[10.5px] text-ink-4">
-                          {account.baseUrl}
-                        </p>
+                        {account.providerId === 'custom' || preset.local ? (
+                          <p className="mt-0.5 break-all font-mono text-[10.5px] text-ink-4">
+                            {account.baseUrl}
+                          </p>
+                        ) : null}
                         <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[10.5px] text-ink-4">
                           <KeyRound className="h-3 w-3" />
                           {account.hasKey
@@ -517,8 +555,8 @@ export function ByokSettings({ userId, secretBackend }: ByokSettingsProps) {
         open={formOpen}
         onClose={() => setFormOpen(false)}
         size="lg"
-        title={form.id ? 'Editar proveedor BYOK' : 'Añadir proveedor BYOK'}
-        description="Elige un preset o cualquier endpoint compatible con OpenAI (/chat/completions). Tus claves son tuyas y se guardan solo en este dispositivo."
+        title={form.id ? 'Editar proveedor BYOK' : 'Añadir una API'}
+        description="Pega tu API key, elige el modelo y guarda. La URL y los detalles técnicos se completan automáticamente."
         footer={
           <>
             <Button variant="ghost" onClick={() => setFormOpen(false)}>
@@ -537,6 +575,34 @@ export function ByokSettings({ userId, secretBackend }: ByokSettingsProps) {
               className="rounded-xl border border-[#4d2b25] bg-danger-soft/70 px-3.5 py-2.5 text-[12px] leading-relaxed text-danger-strong"
             >
               {formError}
+            </p>
+          ) : null}
+
+          <Input
+            label="API key"
+            type="password"
+            value={form.apiKey}
+            onChange={(event) => handleApiKeyChange(event.target.value)}
+            placeholder={
+              form.hasExistingKey && !destinationChanged
+                ? `Dejar en blanco para conservar ${form.keyHint}`
+                : activePreset.requiresKey
+                  ? 'Pega aquí tu API key'
+                  : 'Opcional para proveedores locales'
+            }
+            hint={
+              destinationChanged
+                ? 'Al cambiar de proveedor o de URL base debes introducir de nuevo la API key.'
+                : 'Se guarda en el keychain del SO; nunca vuelve al webview ni al repo.'
+            }
+            autoComplete="off"
+            data-autofocus="true"
+          />
+
+          {detectedPreset && detectedProviderId === form.providerId && !form.id ? (
+            <p className="-mt-2 flex items-center gap-1.5 text-[11px] leading-relaxed text-positive">
+              <Check className="h-3 w-3 shrink-0" />
+              Proveedor detectado automáticamente: {detectedPreset.name}.
             </p>
           ) : null}
 
@@ -560,64 +626,112 @@ export function ByokSettings({ userId, secretBackend }: ByokSettingsProps) {
               ))}
             </select>
             <p className="mt-1.5 text-[11.5px] leading-relaxed text-ink-4">
-              {getByokPreset(form.providerId).description}
+              {activePreset.description}
             </p>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div>
             <Input
-              label="Nombre"
-              value={form.name}
-              onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
-              placeholder="Ej. Mi OpenAI personal"
-              maxLength={80}
-              autoComplete="off"
-            />
-            <Input
-              label="URL base"
-              value={form.baseUrl}
+              label="Modelo"
+              list="byok-model-suggestions"
+              value={form.model}
               onChange={(event) =>
-                setForm((current) => ({ ...current, baseUrl: event.target.value }))
+                setForm((current) => ({ ...current, model: event.target.value }))
               }
-              placeholder="https://api.openai.com/v1"
-              hint="Sin /chat/completions"
+              placeholder="Elige un modelo o escribe cualquier ID"
+              hint="Elige una sugerencia o escribe cualquier modelo compatible."
               autoComplete="off"
             />
+            <datalist id="byok-model-suggestions">
+              {activePreset.models.map((model) => (
+                <option key={model} value={model} />
+              ))}
+            </datalist>
+            {activePreset.models.length > 0 ? (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {activePreset.models.slice(0, 6).map((model) => (
+                  <button
+                    key={model}
+                    type="button"
+                    onClick={() => setForm((current) => ({ ...current, model }))}
+                    title={model}
+                    className={cn(
+                      'max-w-full truncate rounded-lg border px-2.5 py-1 font-mono text-[10px] transition-colors',
+                      form.model === model
+                        ? 'border-accent/50 bg-accent-soft/60 text-ink'
+                        : 'border-line bg-panel text-ink-3 hover:border-line-strong hover:text-ink',
+                    )}
+                  >
+                    {model}
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </div>
 
-          <Input
-            label="API key"
-            type="password"
-            value={form.apiKey}
-            onChange={(event) =>
-              setForm((current) => ({ ...current, apiKey: event.target.value }))
-            }
-            placeholder={
-              form.hasExistingKey && !destinationChanged
-                ? `Dejar en blanco para conservar ${form.keyHint}`
-                : getByokPreset(form.providerId).requiresKey
-                  ? 'Pega aquí tu API key'
-                  : 'Opcional para proveedores locales'
-            }
-            hint={
-              destinationChanged
-                ? 'Al cambiar de proveedor o de URL base debes introducir de nuevo la API key.'
-                : 'Se guarda en el keychain del SO; nunca vuelve al webview ni al repo.'
-            }
-            autoComplete="off"
-          />
-
-          <Textarea
-            label="Modelos"
-            value={form.modelsText}
-            onChange={(event) =>
-              setForm((current) => ({ ...current, modelsText: event.target.value }))
-            }
-            placeholder={'gpt-4o-mini\ngpt-4o'}
-            hint="Uno por línea o separado por comas. El router elige el mejor para cada tarea."
-            rows={5}
-            className="min-h-[110px] font-mono text-[12px] leading-relaxed"
-          />
+          <div className="overflow-hidden rounded-xl border border-line bg-panel/30">
+            <button
+              type="button"
+              onClick={() => setAdvancedOpen((value) => !value)}
+              aria-expanded={showAdvanced}
+              className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors hover:bg-hover/60"
+            >
+              <span>
+                <span className="block text-[12px] font-medium text-ink-2">
+                  Opciones avanzadas
+                </span>
+                <span className="mt-0.5 block text-[11px] text-ink-4">
+                  Ajustes técnicos opcionales (normalmente no hace falta)
+                </span>
+              </span>
+              <ChevronDown
+                className={cn(
+                  'h-4 w-4 shrink-0 text-ink-4 transition-transform',
+                  showAdvanced && 'rotate-180',
+                )}
+              />
+            </button>
+            {showAdvanced ? (
+              <div className="space-y-4 border-t border-line px-3.5 py-3.5 animate-fade-in">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Input
+                    label="Nombre"
+                    value={form.name}
+                    onChange={(event) =>
+                      setForm((current) => ({ ...current, name: event.target.value }))
+                    }
+                    placeholder="Ej. Mi OpenAI personal"
+                    maxLength={80}
+                    autoComplete="off"
+                  />
+                  <Input
+                    label="URL base"
+                    value={form.baseUrl}
+                    onChange={(event) =>
+                      setForm((current) => ({ ...current, baseUrl: event.target.value }))
+                    }
+                    placeholder="https://api.openai.com/v1"
+                    hint="Sin /chat/completions"
+                    autoComplete="off"
+                  />
+                </div>
+                <Textarea
+                  label="Modelos adicionales (opcional)"
+                  value={form.extraModelsText}
+                  onChange={(event) =>
+                    setForm((current) => ({
+                      ...current,
+                      extraModelsText: event.target.value,
+                    }))
+                  }
+                  placeholder={'gpt-4o-mini\ngpt-4o'}
+                  hint="Uno por línea. El router podrá alternar entre varios modelos si añades más."
+                  rows={3}
+                  className="min-h-[80px] font-mono text-[12px] leading-relaxed"
+                />
+              </div>
+            ) : null}
+          </div>
 
           <div className="flex items-start gap-2 rounded-xl border border-line bg-panel/40 px-3 py-2.5 text-[11px] leading-relaxed text-ink-4">
             <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-positive" />

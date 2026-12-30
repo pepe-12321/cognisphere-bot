@@ -16,6 +16,7 @@ vi.stubGlobal('window', {
 const {
   BYOK_PRESETS,
   deleteByokAccount,
+  detectByokProvider,
   detectTask,
   getByokPreset,
   loadByokAccounts,
@@ -50,6 +51,17 @@ describe('BYOK · presets y router automático', () => {
     }
     expect(getByokPreset('openrouter').baseUrl).toBe('https://openrouter.ai/api/v1');
     expect(getByokPreset('nope').id).toBe('custom');
+  });
+
+  it('detecta el proveedor por prefijo de API key', () => {
+    expect(detectByokProvider('sk-or-v1-abc123')).toBe('openrouter');
+    expect(detectByokProvider('sk-ant-api03-abc123')).toBe('anthropic');
+    expect(detectByokProvider('sk-proj-abc123')).toBe('openai');
+    expect(detectByokProvider('AIzaSyA123456789012345678901234567890')).toBe('gemini');
+    expect(detectByokProvider('gsk_123456789012345678901234')).toBe('groq');
+    expect(detectByokProvider('xai-1234567890abcdef')).toBe('xai');
+    expect(detectByokProvider('sk-ambiguous-key')).toBeNull();
+    expect(detectByokProvider('')).toBeNull();
   });
 
   it('clasifica tareas y ordena modelos según el tipo de tarea', () => {

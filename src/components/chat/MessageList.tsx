@@ -4,7 +4,7 @@ import type { Agent, Message, ToolDecision } from '../../types';
 import { cn, formatTime } from '../../lib/utils';
 import { BotAvatar } from '../bots/BotAvatar';
 import { Button } from '../ui/Button';
-import { ToolCallCard } from './ToolCallCard';
+import { ToolActivityPanel } from './ToolActivityPanel';
 import { TypingIndicator } from './TypingIndicator';
 import { Markdown } from './Markdown';
 
@@ -225,29 +225,13 @@ function AssistantMessageComponent({
       {replyPreview ? <ReplyQuote preview={replyPreview} align="start" /> : null}
 
       {toolCalls.length > 0 ? (
-        <div className="w-full max-w-[86%] space-y-2 sm:max-w-[78%]">
-          {toolCalls.map((call) => (
-            <ToolCallCard
-              key={call.id}
-              call={call}
-              onApprove={
-                call.status === 'pending'
-                  ? () => onResolveTool(message.id, call.id, 'approved')
-                  : undefined
-              }
-              onReject={
-                call.status === 'pending'
-                  ? () => onResolveTool(message.id, call.id, 'rejected')
-                  : undefined
-              }
-              onAnswerQuestion={
-                call.kind === 'question' && call.status === 'pending'
-                  ? (answer) => onAnswerQuestion(message.id, call.id, answer)
-                  : undefined
-              }
-            />
-          ))}
-        </div>
+        <ToolActivityPanel
+          messageId={message.id}
+          toolCalls={toolCalls}
+          isStreaming={isStreaming}
+          onResolveTool={onResolveTool}
+          onAnswerQuestion={onAnswerQuestion}
+        />
       ) : null}
 
       {hasText ? (

@@ -184,6 +184,23 @@ export function getByokPreset(id: string | undefined): ByokPreset {
   return BYOK_PRESETS.find((preset) => preset.id === id) ?? BYOK_PRESETS[BYOK_PRESETS.length - 1];
 }
 
+/**
+ * Detecta el proveedor a partir de prefijos de API key ampliamente conocidos.
+ * Devuelve `null` cuando la clave es ambigua o de un proveedor no reconocido;
+ * en ese caso el usuario puede elegir el proveedor manualmente.
+ */
+export function detectByokProvider(apiKey: string): string | null {
+  const key = apiKey.trim();
+  if (!key) return null;
+  if (/^sk-or-(?:v1-)?/i.test(key)) return 'openrouter';
+  if (/^sk-ant-/i.test(key)) return 'anthropic';
+  if (/^sk-(?:proj|svcacct)-/i.test(key)) return 'openai';
+  if (/^AIza[0-9A-Za-z_-]{20,}/.test(key)) return 'gemini';
+  if (/^gsk_[0-9A-Za-z_-]{20,}/.test(key)) return 'groq';
+  if (/^xai-[0-9A-Za-z_-]{10,}/.test(key)) return 'xai';
+  return null;
+}
+
 // ── Persistencia (Tauri keychain; localStorage solo en navegador dev) ────────
 
 const browserStoragePrefix = 'cognisphere.byok.accounts.';
