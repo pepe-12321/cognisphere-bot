@@ -1,296 +1,286 @@
 # Cognisphere Bot
 
-Aplicación de escritorio **local-first** para desarrolladores: un chat con
-agentes con mascota, historial persistido en tu dispositivo y una estética
-oscura, sobria y premium. **Supabase se usa solo para tu cuenta y tu perfil**;
-los agentes, prompts, conversaciones y mensajes se guardan en tu equipo.
+A **local-first** desktop application for developers: a chat with
+personality-rich agents, history persisted on your device and a dark, sober,
+premium aesthetic. **Supabase is used only for your account and profile**;
+agents, prompts, conversations and messages are stored on your machine.
 
-> **Código abierto (MIT):** [github.com/pepe-12321/cognisphere-bot](https://github.com/pepe-12321/cognisphere-bot) ·
-> **Web oficial:** [cognisphere-bot.vercel.app](https://cognisphere-bot.vercel.app) ·
-> **Web (código):** [github.com/pepe-12321/cognisphere-web](https://github.com/pepe-12321/cognisphere-web)
+> **Open source (MIT):** [github.com/pepe-12321/cognisphere-bot](https://github.com/pepe-12321/cognisphere-bot) ·
+> **Official website:** [cognisphere-bot.vercel.app](https://cognisphere-bot.vercel.app) ·
+> **Website (source):** [github.com/pepe-12321/cognisphere-web](https://github.com/pepe-12321/cognisphere-web)
 
-> **Estado actual · v0.1 · Local-first + BYOK + MCP + OpenCode.** La app es
-> estrictamente **Bring Your Own Keys**: cada persona añade sus propias claves
-> de cualquier proveedor desde Ajustes → BYOK (OpenRouter, OpenAI, Anthropic,
-> Gemini, Groq, Mistral, DeepSeek, xAI, Together, Fireworks, Cerebras, NVIDIA,
-> Ollama/LM Studio local o cualquier endpoint compatible con OpenAI). Un
-> **router automático por tarea** elige proveedor y modelo, aplica enfriamiento
-> de modelos que fallan y hace fallback entre todos los disponibles. El
-> contexto se envía al proveedor elegido para generar la respuesta, pero **no
-> se almacena en Supabase ni se sincroniza**. Sin claves BYOK la app conserva
-> el modo simulado offline (`MockChatProvider`).
+> **Current status · v0.1 · Local-first + BYOK + MCP + OpenCode.** The app is
+> strictly **Bring Your Own Keys**: each person adds their own keys for any
+> provider from Settings → BYOK (OpenRouter, OpenAI, Anthropic, Gemini, Groq,
+> Mistral, DeepSeek, xAI, Together, Fireworks, Cerebras, NVIDIA, local
+> Ollama/LM Studio or any OpenAI-compatible endpoint). An **automatic
+> per-task router** picks provider and model, applies cooling to failing models
+> and falls back across all available ones. Context is sent to the chosen
+> provider to generate the answer, but **it is not stored in Supabase or
+> synced**. Without BYOK keys the app keeps an offline simulated mode
+> (`MockChatProvider`).
 
 ---
 
-## Qué incluye
+## What's included
 
-- **Autenticación con Supabase Auth** (email + contraseña y OAuth):
-  - Inicio de sesión, registro con aceptación **obligatoria** de Términos y
-    Condiciones (se guarda versión y fecha/hora) y recuperación de contraseña
-    con PKCE.
-  - Acceso con **Google y GitHub** mediante `signInWithOAuth` (PKCE).
-    En escritorio se abre el navegador del sistema y el retorno usa el deep
-    link `cognisphere://auth/callback`; en desarrollo web usa
-    `/auth/callback`. Los usuarios nuevos de OAuth aceptan los Términos en el
-    gate obligatorio antes de entrar.
-  - Sesión persistente cifrada en un archivo local con permisos `0600` (en
-    Tauri) y renovación automática.
-  - Gate de Términos para usuarios sin aceptación o con una versión antigua.
-- **Agentes con mascota y chats locales**:
-  - CRUD de agentes (nombre, descripción, system prompt y mascota). El modelo
-    no es fijo por agente: lo decide el router BYOK según la tarea.
-  - **Sistema de mascotas `BotAvatar`** en SVG puro: 41 variantes predefinidas
-    (20 formas orgánicas × colores planos vibrantes) con ojos blancos,
-    parpadeo, balanceo sutil, inclinación y mirada que sigue al cursor al
-    pasar por encima. Personalizador visual (forma, color libre + paleta y
-    estilo de ojos) en el editor de agentes y en Ajustes → «Mascotas de los
-    bots».
-  - Múltiples conversaciones por agente, historial, «Nuevo chat», limpiar chat
-    y eliminar conversaciones.
-  - Streaming token a token con indicador «Escribiendo…», detención y
-    reintento; transiciones suaves al cambiar de bot y aparición gradual de
-    mensajes.
-  - Tarjetas colapsables de herramientas simuladas (cuando se usa el modo
-    offline): lectura de archivo completada y comando pendiente de
-    **Aprobar / Rechazar**.
-  - Persistencia con Zustand `persist` en un JSON local **cifrado AES-256-GCM**
-    (debounced en Tauri) con copia automática de la versión anterior.
-  - **Grupos de bots** con respuestas simultáneas en paralelo, menciones
-    `@Nombre` y mensajería entre bots (`message_agent`) y hacia grupos
-    (`message_group`), con cola automática si el grupo está ocupado.
-  - **Memoria local por bot** (`remember` / `forget_memory`) con aprobación
-    humana obligatoria en tarjeta antes de guardar u olvidar, visible y
-    editable desde el editor del agente.
-  - **Habilidades reutilizables** con permisos por bot y herramientas
-    declaradas por skill (carga dinámica con `search_tools`), y **rutinas
-    locales** programadas (se ejecutan mientras la app está abierta).
-  - **Plantillas JSON de bots** (exportar/importar identidad, prompt y
-    habilidades), duplicar/fijar/ocultar bots desde la barra lateral.
-  - **Pregunta estructurada `ask_person`** (opciones o texto libre) y
-    **handoffs tipados** `message_agent` con tarea, límites y formato esperado.
-  - **Grupos**: respuestas simultáneas, `@everyone`/`@todos`, responder a
-    mensajes, vista de hilo y reacciones rápidas.
-  - **Búsqueda global (`Ctrl/Cmd+K`)** de bots, grupos, conversaciones,
-    mensajes, habilidades, rutinas, ajustes y acciones; búsqueda en el
-    historial de cada chat.
-  - **Inspirado en OpenBot y Grok Bot**: ver [`docs/INTEGRATIONS.md`](INTEGRATIONS.md)
-    para el análisis de funciones y la hoja de ruta.
-- **BYOK · Bring Your Own Keys + router automático por tarea**:
-  - No hay claves preconfiguradas ni de ejemplo en la app: cada usuario añade
-    sus proveedores y claves desde **Ajustes → BYOK**.
-  - Presets editables para OpenRouter, OpenAI, Anthropic, Gemini, Groq,
-    Mistral, DeepSeek, xAI, Together, Fireworks, Cerebras, NVIDIA NIM,
-    Ollama, LM Studio y proveedor personalizado compatible con OpenAI.
-  - El router clasifica cada tarea (`Código`, `Revisión`, `Planificación`,
-    `General`), puntúa los modelos de todos los proveedores activos, reparte
-    carga entre cuentas/proveedores y hace fallback automático ante 401/403,
-    404/400, 429, 5xx o error de red.
-  - Las claves se guardan **por usuario** en el keychain del SO (Keychain,
-    Credential Manager, Secret Service) y, como fallback, en un archivo local
-    cifrado (`0600`). Las peticiones HTTP salen desde Rust: la clave nunca
-    llega al webview, no está en `.env`, backups ni repositorio.
-  - **Modo rápido** (activado por defecto en Ajustes → BYOK): timeout de 12 s
-    para el primer token, prioridad de modelos con menor latencia medida,
-    enfriamiento de modelos lentos, límite de 6 intentos y prompt/historial
-    compactos para reducir la espera con modelos gratuitos.
-- **OpenCode como agente de programación (cliente local)**:
-  - Si OpenCode CLI está instalado y hay una carpeta vinculada, las tareas
-    clasificadas como programación se delegan a **OpenCode** (`opencode run --format json --standalone --auto`) con tu configuración y tus servidores MCP de OpenCode.
-  - Cada ejecución pide aprobación explícita y muestra en el chat los textos y
-    las herramientas de OpenCode como tarjetas (`read`, `write`, `edit`, `bash`,
-    `grep`, `glob`…).
-  - El id de sesión de OpenCode se conserva por conversación para continuar el
-    trabajo; todo se puede activar/desactivar en Ajustes → OpenCode.
-  - Los modelos BYOK también pueden invocar la herramienta `opencode_task`
-    cuando hay proyecto vinculado. Si OpenCode no está disponible o falla, el
-    router continúa automáticamente con los proveedores BYOK.
-- **Proyecto local + MCP local + cliente MCP genérico**:
-  - Vincula una carpeta local (selector nativo en escritorio) por usuario.
-  - Herramientas MCP locales incluidas en la app: `list_files`, `read_file`,
-    `search_text`, `write_file`, `run_command`, `git_status` y `opencode_task`,
-    confinadas a la raíz del proyecto.
-  - **Cliente MCP externo** para servidores `stdio` (JSON-RPC persistente) y
-    Streamable HTTP, con descubrimiento `tools/list`, ejecución `tools/call` y
-    secretos en el keychain. Presets incluidos: **Playwright MCP**, **GitHub
-    MCP**, **Context7 MCP**, **Fetch MCP** y servidor personalizado.
-  - **Permisos por servidor**: `Lectura auto · escritura pide aprobación`
-    (usa `readOnlyHint` de MCP), `Pedir aprobación siempre` o `Autoaprobar`.
-    Las herramientas externas se exponen al router BYOK como
-    `mcp__<servidor>__<tool>` y muestran su propia tarjeta en el chat.
-- **Cifrado en reposo y copias de seguridad**:
-  - Workspace, sesión y copia automática cifrados con AES-256-GCM y clave
-    maestra en el keychain del SO (fallback local `0600`).
-  - Exportación/importación manual `.cogni` cifrada con contraseña
-    (Argon2id + AES-256-GCM), validada por cuenta de usuario.
-  - Restauración de la última copia automática desde Ajustes.
-- **Interfaz**:
-  - Estilo oscuro neutro premium (`#1d1d1d` / `#191919` / `#222222`), Geist y
-    Geist Mono empaquetadas localmente en `src/assets/fonts/` (`@font-face`
-    propio, sin CDN ni peticiones externas).
-  - Sidebar con Nuevo chat, «Tus bots» con sus mascotas animadas, proyecto
-    local con estado MCP, perfil y acceso a Ajustes.
-  - Header con mascota y agente activo, chip `BYOK · router auto`, chip del
-    proyecto local, historial y limpiar chat. Responsive con drawer.
-  - Markdown con GFM y resaltado de sintaxis; bloques de código con botón de
-    copiar.
-- **Ajustes**: perfil (nombre), ver Términos, estadísticas y limpieza de datos
-  locales, copias de seguridad cifradas, preview y personalizador de mascotas,
-  gestión BYOK (proveedores, claves, modelos y vista previa del router),
-  cifrado local y cerrar sesión.
-- **Distribución**: instaladores para Windows, Linux y macOS con workflow de
-  GitHub Actions en [`.github/workflows/release.yml`](.github/workflows/release.yml)
-  y guía en [`docs/DISTRIBUTION.md`](docs/DISTRIBUTION.md).
-- **Seguridad de escritorio**: CSP estricta (solo IPC + Supabase), capabilities
-  mínimas, Tauri `withGlobalTauri: false`, archivos locales atómicos con
-  permisos privados.
+- **Supabase Auth authentication** (email + password and OAuth):
+  - Sign in, sign up with **mandatory** acceptance of Terms and Conditions
+    (version and timestamp stored) and password recovery with PKCE.
+  - **Google and GitHub** sign-in via `signInWithOAuth` (PKCE). On desktop the
+    system browser opens and the return uses the `cognisphere://auth/callback`
+    deep link; in web development it uses `/auth/callback`. New OAuth users
+    accept the Terms at the mandatory gate before entering.
+  - Persistent session encrypted in a local file with `0600` permissions (on
+    Tauri) and automatic renewal.
+  - Terms gate for users who have not accepted or have an older version.
+- **Agents with mascots and local chats**:
+  - Agent CRUD (name, description, system prompt and mascot). The model is not
+    fixed per agent: it is chosen by the BYOK router based on the task.
+  - **`BotAvatar` mascot system** in pure SVG: 41 preset variants (20 organic
+    shapes × vibrant flat colors) with white eyes, blinking, subtle bobbing,
+    tilt and a gaze that follows the cursor on hover. Visual customizer (shape,
+    free color + palette and eye style) in the agent editor and in Settings →
+    “Bot mascots”.
+  - Multiple conversations per agent, history, “New chat”, clear chat and delete
+    conversations.
+  - Token-by-token streaming with a “Typing…” indicator, stop and retry; smooth
+    transitions when switching bots and gradual message appearance.
+  - Collapsible simulated tool cards (when using offline mode): completed file
+    read and a pending command with **Approve / Reject**.
+  - Persistence with Zustand `persist` in a local JSON file **encrypted with
+    AES-256-GCM** (debounced in Tauri) with an automatic backup of the previous
+    version.
+  - **Bot groups** with simultaneous parallel responses, `@Name` mentions and
+    bot-to-bot messaging (`message_agent`) and to groups (`message_group`), with
+    an automatic queue when the group is busy.
+  - **Local memory per bot** (`remember` / `forget_memory`) with mandatory
+    human approval in a card before saving or forgetting, visible and editable
+    from the agent editor.
+  - **Reusable skills** with per-bot permissions and skill-declared tools
+    (dynamic loading with `search_tools`), and scheduled **local routines**
+    (they run while the app is open).
+  - **JSON bot templates** (export/import identity, prompt and skills),
+    duplicate/pin/hide bots from the sidebar.
+  - **Structured `ask_person` question** (options or free text) and **typed
+    `message_agent` handoffs** with task, bounds and expected format.
+  - **Groups**: simultaneous responses, `@everyone`/`@all`, replying to
+    messages, thread view and quick reactions.
+  - **Global search (`Ctrl/Cmd+K`)** for bots, groups, conversations, messages,
+    skills, routines, settings and actions; search in each chat's history.
+  - **Inspired by OpenBot and Grok Bot**: see
+    [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md) for the feature analysis and
+    roadmap.
+- **BYOK · Bring Your Own Keys + automatic per-task router**:
+  - There are no preconfigured or sample keys in the app: each user adds their
+    providers and keys from **Settings → BYOK**.
+  - Editable presets for OpenRouter, OpenAI, Anthropic, Gemini, Groq, Mistral,
+    DeepSeek, xAI, Together, Fireworks, Cerebras, NVIDIA NIM, Ollama, LM Studio
+    and a custom OpenAI-compatible provider.
+  - The router classifies each task (`Code`, `Review`, `Planning`, `General`),
+    scores models from all active providers, spreads load across
+    accounts/providers and automatically falls back on 401/403, 404/400, 429,
+    5xx or network errors.
+  - Keys are stored **per user** in the OS keychain (Keychain, Credential
+    Manager, Secret Service) and, as a fallback, in an encrypted local file
+    (`0600`). HTTP requests go out from Rust: the key never reaches the webview
+    and is never in `.env`, backups or the repository.
+  - **Fast mode** (enabled by default in Settings → BYOK): 12 s timeout for the
+    first token, priority for models with lower measured latency, cooling of
+    slow models, 6-attempt limit and compact prompt/history to reduce waits with
+    free models.
+- **OpenCode as coding agent (local client)**:
+  - If the OpenCode CLI is installed and a folder is linked, tasks classified
+    as coding are delegated to **OpenCode** (`opencode run --format json
+    --standalone --auto`) with your configuration and your OpenCode MCP servers.
+  - Each run asks for explicit approval and shows OpenCode texts and tools in
+    the chat as cards (`read`, `write`, `edit`, `bash`, `grep`, `glob`…).
+  - The OpenCode session id is kept per conversation to continue work;
+    everything can be enabled/disabled in Settings → OpenCode.
+  - BYOK models can also call the `opencode_task` tool when a project is
+    linked. If OpenCode is unavailable or fails, the router continues
+    automatically with the BYOK providers.
+- **Local project + local MCP + generic MCP client**:
+  - Link a local folder (native picker on desktop) per user.
+  - Local MCP tools included in the app: `list_files`, `read_file`,
+    `search_text`, `write_file`, `run_command`, `git_status` and
+    `opencode_task`, confined to the project root.
+  - **External MCP client** for `stdio` servers (persistent JSON-RPC) and
+    Streamable HTTP, with `tools/list` discovery, `tools/call` execution and
+    secrets in the keychain. Included presets: **Playwright MCP**, **GitHub
+    MCP**, **Context7 MCP**, **Fetch MCP** and a custom server.
+  - **Per-server permissions**: `Auto read · writes ask approval` (uses MCP
+    `readOnlyHint`), `Always ask approval` or `Auto-approve`. External tools are
+    exposed to the BYOK router as `mcp__<server>__<tool>` and show their own card
+    in the chat.
+- **Encryption at rest and backups**:
+  - Workspace, session and automatic backup encrypted with AES-256-GCM and a
+    master key in the OS keychain (local `0600` fallback).
+  - Manual `.cogni` export/import encrypted with a password (Argon2id +
+    AES-256-GCM), validated by user account.
+  - Restore the latest automatic backup from Settings.
+- **Interface**:
+  - Premium neutral dark style (`#1d1d1d` / `#191919` / `#222222`), Geist and
+    Geist Mono bundled locally in `src/assets/fonts/` (own `@font-face`, no CDN
+    or external requests).
+  - Sidebar with New chat, “Your bots” with animated mascots, local project with
+    MCP status, profile and Settings access.
+  - Header with mascot and active agent, `BYOK · auto router` chip, local
+    project chip, history and clear chat. Responsive with a drawer.
+  - Markdown with GFM and syntax highlighting; code blocks with a copy button.
+- **Settings**: profile (name), view Terms, statistics and local data cleanup,
+  encrypted backups, mascot preview and customizer, BYOK management (providers,
+  keys, models and router preview), local encryption and sign out.
+- **Distribution**: installers for Windows, Linux and macOS with a GitHub
+  Actions workflow in [`.github/workflows/release.yml`](.github/workflows/release.yml)
+  and guide in [`docs/DISTRIBUTION.md`](docs/DISTRIBUTION.md).
+- **Desktop security**: strict CSP (IPC + Supabase only), minimal capabilities,
+  Tauri `withGlobalTauri: false`, atomic local files with private permissions.
 
 ## Stack
 
 - **Frontend**: React 19 + TypeScript + Vite 6 + Tailwind CSS v4.
-- **Estado**: Zustand 5 con `persist` (solo el workspace se persiste).
-- **Escritorio**: Tauri 2 (Rust 2021) con `tauri-plugin-deep-link` y
-  `tauri-plugin-single-instance` (feature `deep-link`).
-- **Backend de cuentas**: Supabase (`@supabase/supabase-js`), única tabla
-  remota `public.profiles` con RLS.
+- **State**: Zustand 5 with `persist` (only the workspace is persisted).
+- **Desktop**: Tauri 2 (Rust 2021) with `tauri-plugin-deep-link` and
+  `tauri-plugin-single-instance` (`deep-link` feature).
+- **Account backend**: Supabase (`@supabase/supabase-js`), only remote table
+  `public.profiles` with RLS.
 - **Markdown**: `react-markdown`, `remark-gfm`, `rehype-highlight`.
-- **Pruebas**: Vitest.
+- **Tests**: Vitest.
 
 ---
 
-## Requisitos
+## Requirements
 
-- Node.js 22+ y npm.
-- Rust **1.90 o superior** (lo exige `tauri-plugin-deep-link` 2.6) y Cargo.
-- Dependencias del sistema para Tauri 2:
+- Node.js 22+ and npm.
+- Rust **1.90 or higher** (required by `tauri-plugin-deep-link` 2.6) and Cargo.
+- System dependencies for Tauri 2:
   - **Linux (Debian/Ubuntu)**:
     ```bash
     sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file \
       libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
       libdbus-1-dev pkg-config
     ```
-    (En otras distribuciones, consulta la
-    [guía de Tauri](https://v2.tauri.app/start/prerequisites/).)
+    (For other distributions, see the
+    [Tauri guide](https://v2.tauri.app/start/prerequisites/).)
   - **macOS**: Xcode Command Line Tools.
-  - **Windows**: WebView2 (incluido en Windows 10/11) y MSVC Build Tools.
-- Una cuenta y un proyecto de **Supabase** (plan gratuito suficiente).
+  - **Windows**: WebView2 (included in Windows 10/11) and MSVC Build Tools.
+- A **Supabase** account and project (free plan is enough).
 
 ---
 
-## Puesta en marcha
+## Getting started
 
-### 1. Configurar Supabase
+### 1. Configure Supabase
 
-1. Crea un proyecto en [supabase.com/dashboard](https://supabase.com/dashboard).
-2. Copia la **Project URL** y la **publishable key** (`sb_publishable_...`) o,
-   si tu proyecto aún usa la anon key JWT, la **anon key**.
-   ➜ *Project Settings → API Keys*. **Nunca uses la `service_role` key.**
-3. Aplica la migración de [`supabase/migrations/20261228000000_create_profiles.sql`](supabase/migrations/20261228000000_create_profiles.sql).
-   Con la CLI de Supabase:
+1. Create a project at [supabase.com/dashboard](https://supabase.com/dashboard).
+2. Copy the **Project URL** and the **publishable key** (`sb_publishable_...`) or,
+   if your project still uses the legacy JWT anon key, the **anon key**.
+   ➜ *Project Settings → API Keys*. **Never use the `service_role` key.**
+3. Apply the migration from [`supabase/migrations/20261228000000_create_profiles.sql`](supabase/migrations/20261228000000_create_profiles.sql).
+   With the Supabase CLI:
 
    ```bash
    npx supabase login
-   npx supabase link --project-ref <TU_PROJECT_REF>
+   npx supabase link --project-ref <YOUR_PROJECT_REF>
    npx supabase db push
    ```
 
-   También puedes pegarla en **SQL Editor → New query → Run**. La migración es
-   idempotente y crea:
-   - la tabla `public.profiles` y sus constraints,
-   - los triggers `on_auth_user_created` y `on_auth_user_email_updated`,
-   - el backfill de usuarios existentes (quedan sin términos aceptados para que
-     pasen por el gate),
-   - RLS con políticas `SELECT`/`UPDATE` solo para el propio usuario,
-   - privilegios mínimos (solo `SELECT` y `UPDATE` de `full_name`,
-     `terms_accepted_at` y `terms_version`).
-4. En **Authentication → URL Configuration**:
-   - **Site URL**: `http://localhost:1420` (o tu URL de desarrollo).
-   - **Redirect URLs**: añade
-     - `cognisphere://auth/reset-password` (recuperación en escritorio),
-     - `http://localhost:1420/reset-password` (recuperación en navegador),
-     - `cognisphere://auth/callback` (OAuth en escritorio),
-     - `http://localhost:1420/auth/callback` (OAuth en navegador).
-   La configuración de este repositorio ya está en
-   [`supabase/config.toml`](supabase/config.toml); puedes aplicarla con
-   `npx supabase config push --remote` (solo empuja las propiedades declaradas).
-5. En **Authentication → Providers → Email**:
-   - Mantén Email habilitado.
-   - Para probar registro sin correo real, puedes desactivar temporalmente
-     *Confirm email*; en producción se recomienda activarlo.
-   - Revisa la plantilla *Reset Password* si quieres personalizar el correo.
-6. **OAuth con Google y GitHub** (Authentication → Providers):
-   - La URL de callback que hay que registrar en **cada proveedor** es:
-     `https://<TU_PROJECT_REF>.supabase.co/auth/v1/callback`.
-   - **GitHub**: crea una *OAuth App* en
-     `https://github.com/settings/applications/new` (Homepage URL: la que
-     quieras, p. ej. la del proyecto; Authorization callback URL: la de
-     Supabase). Copia el **Client ID** y genera un **Client Secret**, y
-     actívalos en Supabase → Providers → GitHub. Un *personal access token*
-     de GitHub (`ghp_...`) **no** sirve para esto: el login OAuth necesita las
-     credenciales de una OAuth App.
-   - **Google**: en Google Cloud Console → APIs & Services → Credentials crea
-     un *OAuth client ID* de tipo **Web application**, añade la URL de
-     callback de Supabase como *Authorized redirect URI* y pega **Client ID**
-     y **Client Secret** en Supabase → Providers → Google.
-   - La app comprueba `/auth/v1/settings` antes de abrir el navegador: si un
-     proveedor aún no está habilitado en Supabase, muestra un aviso en lugar
-     de abrir una página de error.
+   You can also paste it into **SQL Editor → New query → Run**. The migration is
+   idempotent and creates:
+   - the `public.profiles` table and its constraints,
+   - the `on_auth_user_created` and `on_auth_user_email_updated` triggers,
+   - backfill for existing users (left without accepted terms so they pass
+     through the gate),
+   - RLS with `SELECT`/`UPDATE` policies only for the user themselves,
+   - minimal privileges (only `SELECT` and `UPDATE` on `full_name`,
+     `terms_accepted_at` and `terms_version`).
+4. In **Authentication → URL Configuration**:
+   - **Site URL**: `http://localhost:1420` (or your development URL).
+   - **Redirect URLs**: add
+     - `cognisphere://auth/reset-password` (desktop recovery),
+     - `http://localhost:1420/reset-password` (browser recovery),
+     - `cognisphere://auth/callback` (desktop OAuth),
+     - `http://localhost:1420/auth/callback` (browser OAuth).
+   The repository configuration is already in
+   [`supabase/config.toml`](supabase/config.toml); you can apply it with
+   `npx supabase config push --remote` (it only pushes declared properties).
+5. In **Authentication → Providers → Email**:
+   - Keep Email enabled.
+   - To test sign-up without real email, you can temporarily disable
+     *Confirm email*; in production it is recommended to enable it.
+   - Check the *Reset Password* template if you want to customize the email.
+6. **OAuth with Google and GitHub** (Authentication → Providers):
+   - The callback URL to register in **each provider** is:
+     `https://<YOUR_PROJECT_REF>.supabase.co/auth/v1/callback`.
+   - **GitHub**: create an *OAuth App* at
+     `https://github.com/settings/applications/new` (Homepage URL: whichever
+     you want, e.g. the project URL; Authorization callback URL: the Supabase
+     one). Copy the **Client ID** and generate a **Client Secret**, then enable
+     them in Supabase → Providers → GitHub. A GitHub *personal access token*
+     (`ghp_...`) does **not** work for this: OAuth login needs OAuth App
+     credentials.
+   - **Google**: in Google Cloud Console → APIs & Services → Credentials create
+     an *OAuth client ID* of type **Web application**, add the Supabase callback
+     URL as an *Authorized redirect URI* and paste **Client ID** and
+     **Client Secret** in Supabase → Providers → Google.
+   - The app checks `/auth/v1/settings` before opening the browser: if a
+     provider is not enabled in Supabase yet, it shows a notice instead of
+     opening an error page.
 
-### 2. Configurar la app
+### 2. Configure the app
 
 ```bash
 npm install
 cp .env.example .env.local
-# Edita .env.local con VITE_SUPABASE_URL y VITE_SUPABASE_PUBLISHABLE_KEY
+# Edit .env.local with VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY
 ```
 
-`.env.local` está ignorado por git. Si faltan las variables o la clave parece
-`service_role`, la app muestra una pantalla de configuración y no permite
-entrar.
+`.env.local` is ignored by git. If the variables are missing or the key looks
+like `service_role`, the app shows a setup screen and does not allow entry.
 
-**BYOK (Bring Your Own Keys):** no hay claves de proveedores en `.env.local`,
-en el repo ni en el instalador. Al abrir la app, entra en **Ajustes → BYOK →
-Añadir proveedor**, elige el preset (o «Otro proveedor compatible OpenAI»),
-pega tu API key y guarda. Las claves se guardan por usuario en el keychain del
-SO (fallback: archivo local cifrado AES-256-GCM `0600`) y las peticiones HTTP
-salen desde Rust. Sin claves configuradas, la app usa el proveedor simulado
-offline.
+**BYOK (Bring Your Own Keys):** there are no provider keys in `.env.local`, the
+repo or the installer. When you open the app, go to **Settings → BYOK → Add
+provider**, choose the preset (or “Other OpenAI-compatible provider”), paste your
+API key and save. Keys are stored per user in the OS keychain (fallback:
+AES-256-GCM encrypted local file, `0600`) and HTTP requests go out from Rust.
+Without configured keys, the app uses the offline simulated provider.
 
-### 3. Ejecutar
+### 3. Run
 
-**App de escritorio (recomendado):**
+**Desktop app (recommended):**
 
 ```bash
 npm run tauri:dev
 ```
 
-La primera compilación de Rust tarda varios minutos; las siguientes son
-incrementales.
+The first Rust build takes several minutes; subsequent ones are incremental.
 
-**Solo frontend en navegador (desarrollo de UI):**
+**Frontend only in the browser (UI development):**
 
 ```bash
 npm run dev
 # http://localhost:1420
 ```
 
-En modo navegador la sesión y el workspace usan `localStorage` en lugar de
-archivos de Tauri. Es un modo **solo para desarrollo**.
+In browser mode, the session and workspace use `localStorage` instead of Tauri
+files. This is a **development-only** mode.
 
-### 4. Compilar
+### 4. Build
 
 ```bash
-npm run build          # typecheck + bundle web en dist/
-npm run tauri:build    # instaladores/ejecutable de escritorio en src-tauri/target/release/bundle
+npm run build          # typecheck + web bundle in dist/
+npm run tauri:build    # desktop installers/executable in src-tauri/target/release/bundle
 ```
 
-En Linux, si faltan dependencias de empaquetado (AppImage/deb/rpm), puedes
-compilar solo el binario con:
+On Linux, if packaging dependencies (AppImage/deb/rpm) are missing, you can
+build only the binary with:
 
 ```bash
 npm run tauri:build -- --no-bundle
 ```
 
-### Pruebas
+### Tests
 
 ```bash
 npm run typecheck
@@ -299,183 +289,182 @@ npm run test
 
 ---
 
-## Dónde se guardan los datos
+## Where data is stored
 
-En la app de escritorio (Tauri), dentro del directorio de datos de la app
+In the desktop app (Tauri), inside the app data directory
 (`com.cognisphere.bot`):
 
-| Archivo | Contenido | Permisos |
+| File | Contents | Permissions |
 | --- | --- | --- |
-| `cognisphere-store.json` | Agentes (con mascota/modelo), conversaciones, mensajes y proyecto vinculado, cifrado AES-256-GCM (todos los usuarios locales, aislados por `user.id`) | `0600` |
-| `cognisphere-store.backup.json` | Copia automática cifrada de la versión anterior del workspace | `0600` |
-| `cognisphere-session.json` | Sesión de Supabase Auth + verificador PKCE, cifrada AES-256-GCM | `0600` |
-| `cognisphere-master.key` | Fallback de la clave maestra local si el keychain del SO no está disponible | `0600` |
-| Keychain del SO | Clave maestra local y almacén BYOK por usuario (`byok-accounts`) | Gestionado por el SO |
-| `cognisphere-byok.json` | Fallback cifrado del almacén BYOK si no hay keychain | `0600` |
-| `*.cogni` (donde elija el usuario) | Copias de seguridad manuales cifradas con contraseña (Argon2id + AES-256-GCM) | Elección del usuario |
+| `cognisphere-store.json` | Agents (with mascot/model), conversations, messages and linked project, AES-256-GCM encrypted (all local users, isolated by `user.id`) | `0600` |
+| `cognisphere-store.backup.json` | Automatic encrypted backup of the previous workspace version | `0600` |
+| `cognisphere-session.json` | Supabase Auth session + PKCE verifier, AES-256-GCM encrypted | `0600` |
+| `cognisphere-master.key` | Local master key fallback if the OS keychain is unavailable | `0600` |
+| OS keychain | Local master key and per-user BYOK store (`byok-accounts`) | Managed by the OS |
+| `cognisphere-byok.json` | Encrypted BYOK store fallback when no keychain is available | `0600` |
+| `*.cogni` (wherever the user chooses) | Manual password-encrypted backups (Argon2id + AES-256-GCM) | User's choice |
 
-Rutas típicas del directorio:
+Typical directory paths:
 
 - **Linux**: `~/.local/share/com.cognisphere.bot/`
 - **macOS**: `~/Library/Application Support/com.cognisphere.bot/`
 - **Windows**: `%APPDATA%\com.cognisphere.bot\`
 
-Los archivos se escriben de forma atómica (temporal + `rename`) y el
-directorio se crea con permisos `0700` en Unix. El workspace se guarda con un
-debounce de 140 ms durante el streaming y se vuelca al ocultar la ventana.
+Files are written atomically (temp + `rename`) and the directory is created with
+`0700` permissions on Unix. The workspace is saved with a 140 ms debounce during
+streaming and flushed when the window is hidden.
 
-### Los chats se guardan solo en local
+### Chats are stored locally only
 
-- Supabase **únicamente** almacena: `id`, `email`, `full_name`,
-  `terms_accepted_at`, `terms_version`, `created_at` en `public.profiles`.
-- No existe ninguna tabla remota de agentes, conversaciones o mensajes.
-- No hay sincronización entre dispositivos. Si desinstalas la app o limpias
-  los datos locales, el historial se pierde.
-- Con proveedores BYOK configurados, el contexto necesario de la conversación
-  se envía al proveedor elegido por el router para generar la respuesta; ese
-  proveedor no recibe tu cuenta de Supabase y los chats no se almacenan allí.
-  Sin claves BYOK, el proveedor `mock` responde offline sin red.
-- Los datos locales se separan por `user.id` de Supabase, de modo que dos
-  cuentas en el mismo equipo no comparten agentes ni chats.
+- Supabase **only** stores: `id`, `email`, `full_name`, `terms_accepted_at`,
+  `terms_version`, `created_at` in `public.profiles`.
+- There is no remote table for agents, conversations or messages.
+- There is no sync between devices. If you uninstall the app or clear local
+  data, history is lost.
+- With BYOK providers configured, the necessary conversation context is sent to
+  the provider chosen by the router to generate the answer; that provider does
+  not receive your Supabase account and chats are not stored there. Without
+  BYOK keys, the `mock` provider answers offline with no network.
+- Local data is separated by Supabase `user.id`, so two accounts on the same
+  machine do not share agents or chats.
 
 ---
 
-## Estructura del proyecto
+## Project structure
 
 ```text
 cognisphere-bot/
 ├─ src/
-│  ├─ App.tsx                    # Flujo: config → auth → recuperación → gate de términos → workspace
+│  ├─ App.tsx                    # Flow: config → auth → recovery → terms gate → workspace
 │  ├─ components/
-│  │  ├─ auth/                   # Login, registro, OAuth, recuperación, reset, gate de términos, setup
+│  │  ├─ auth/                   # Login, signup, OAuth, recovery, reset, terms gate, setup
 │  │  ├─ bots/                   # BotAvatar.tsx, botAvatarVariants.ts, BotAvatarGallery.tsx, BotAvatarCustomizer.tsx
 │  │  ├─ chat/                   # Markdown, CodeBlock, ToolCallCard, MessageList, Composer, etc.
 │  │  ├─ layout/                 # AppShell, Sidebar, Header
-│  │  ├─ agents/                 # AgentEditorModal (nombre, personalidad, mascota)
+│  │  ├─ agents/                 # AgentEditorModal (name, personality, mascot)
 │  │  ├─ settings/               # SettingsView + ByokSettings + OpenCodeSettings + McpSettings
-│  │  ├─ projects/               # ProjectModal (vincular carpeta local + herramientas MCP)
-│  │  ├─ legal/                  # Términos y Condiciones v1.1 + modal
+│  │  ├─ projects/               # ProjectModal (link local folder + MCP tools)
+│  │  ├─ legal/                  # Terms and Conditions v1.1 + modal
 │  │  └─ ui/                     # Button, Input, Modal, ConfirmDialog, Toast, Avatar, Logo
 │  ├─ providers/
-│  │  ├─ auth/AuthProvider.tsx   # Sesión Supabase, perfil, deep links, términos
-│  │  ├─ chat/                   # ChatProvider, ByokRouterProvider (tools) y MockChatProvider
-│  │  └─ workspace/              # WorkspaceProvider (estado local por usuario)
-│  ├─ store/workspaceStore.ts    # Zustand: agentes, chats, proyecto, streaming, aprobaciones
-│  ├─ lib/                       # supabase, tauri, oauth, byok (presets/router), opencode, mcp, backup, localStore, sessionStore, seed, utils, constantes
-│  └─ types/index.ts             # Contratos Agent, Conversation, Message, ToolCall, ChatProvider…
+│  │  ├─ auth/AuthProvider.tsx   # Supabase session, profile, deep links, terms
+│  │  ├─ chat/                   # ChatProvider, ByokRouterProvider (tools) and MockChatProvider
+│  │  └─ workspace/              # WorkspaceProvider (local state per user)
+│  ├─ store/workspaceStore.ts    # Zustand: agents, chats, project, streaming, approvals
+│  ├─ lib/                       # supabase, tauri, oauth, byok (presets/router), opencode, mcp, backup, localStore, sessionStore, seed, utils, constants
+│  └─ types/index.ts             # Agent, Conversation, Message, ToolCall, ChatProvider contracts…
 ├─ src-tauri/
-│  ├─ src/lib.rs                 # Comandos de almacenamiento cifrado, keychain, backups, MCP y OAuth
-│  ├─ src/crypto.rs              # AES-256-GCM, keychain del SO, Argon2id para backups
-│  ├─ src/byok.rs                # Almacén BYOK por usuario + proxy HTTP streaming
-│  ├─ src/opencode.rs            # Cliente OpenCode CLI (JSONL streaming + sesión + cancelación)
-│  ├─ src/secrets.rs             # Almacén BYOK en keychain/archivo cifrado
-│  ├─ src/mcp.rs                 # Herramientas locales MCP con confinamiento de rutas
-│  ├─ src/mcp_client.rs          # Cliente MCP externo (stdio JSON-RPC + Streamable HTTP)
-│  ├─ capabilities/default.json  # Permisos mínimos de la ventana principal
-│  └─ tauri.conf.json            # Ventana, CSP, bundle multi-OS y esquema cognisphere://
-├─ .github/workflows/release.yml # CI: instaladores Linux, Windows y macOS
-├─ supabase/migrations/          # Migración SQL: profiles, triggers, RLS, grants
-├─ docs/SECURITY.md              # Modelo de seguridad
-├─ docs/ARCHITECTURE.md          # Decisiones de arquitectura y flujos
-├─ docs/DISTRIBUTION.md          # Instaladores, firma, aislamiento de datos
+│  ├─ src/lib.rs                 # Encrypted storage commands, keychain, backups, MCP and OAuth
+│  ├─ src/crypto.rs              # AES-256-GCM, OS keychain, Argon2id for backups
+│  ├─ src/byok.rs                # Per-user BYOK store + streaming HTTP proxy
+│  ├─ src/opencode.rs            # OpenCode CLI client (JSONL streaming + session + cancellation)
+│  ├─ src/secrets.rs             # BYOK store in keychain/encrypted file
+│  ├─ src/mcp.rs                 # Local MCP tools with path confinement
+│  ├─ src/mcp_client.rs          # External MCP client (stdio JSON-RPC + Streamable HTTP)
+│  ├─ capabilities/default.json  # Minimal permissions for the main window
+│  └─ tauri.conf.json            # Window, CSP, multi-OS bundle and cognisphere:// scheme
+├─ .github/workflows/release.yml # CI: Linux, Windows and macOS installers
+├─ supabase/migrations/          # SQL migration: profiles, triggers, RLS, grants
+├─ docs/SECURITY.md              # Security model
+├─ docs/ARCHITECTURE.md          # Architecture decisions and flows
+├─ docs/DISTRIBUTION.md          # Installers, signing, data isolation
 ├─ .env.example
 └─ README.md
 ```
 
 ---
 
-## Seguridad (resumen)
+## Security (summary)
 
-- **RLS estricta** en `public.profiles`: cada usuario solo lee y actualiza su
-  fila; no puede insertar, borrar ni cambiar `email`/`created_at`/`id`.
-- **CSP** en producción: `script-src 'self'`, `connect-src` limitado a IPC de
-  Tauri y `https://*.supabase.co`; las llamadas a proveedores BYOK salen de
-  Rust (no del webview), `frame-ancestors 'none'`.
-- **Capabilities** mínimas: `core:default` y `deep-link:default`. Sin shell,
-  filesystem, http ni diálogos abiertos al webview. Las herramientas MCP y los
-  selectores de carpeta/backup se ejecutan desde comandos Rust acotados; la
-  carpeta elegida se confina con `canonicalize` + comprobación de prefijo.
-  La apertura del navegador para OAuth se hace desde Rust (`open_auth_url`).
-- **BYOK sin secretos en el repositorio**: solo publishable/anon key de
-  Supabase; se rechaza `service_role`. Las claves de proveedores viven por
-  usuario en el keychain del SO (fallback cifrado `0600`) y las peticiones
-  HTTP se hacen desde Rust, nunca desde el webview. Nunca se guardan en
-  Supabase ni en el repo.
-- **Cifrado en reposo**: workspace, sesión y copia automática se cifran con
-  AES-256-GCM y clave maestra en el keychain del SO (fallback `0600`); los
-  archivos heredados en texto plano se migran al leerlos.
-- **Copias de seguridad**: exportación/importación `.cogni` cifrada con
-  contraseña (Argon2id + AES-256-GCM), limitada a la cuenta que la exportó.
-- **MCP**: las herramientas locales (`read_file`, `list_files`, `search_text`,
-  `write_file`, `run_command`, `git_status`, `opencode_task`) están confinadas
-  al proyecto y requieren aprobación para escritura/comandos. Los servidores
-  MCP externos (stdio/HTTP) guardan sus secrets en el keychain, aplican la
-  política de permisos elegida y se ejecutan fuera del webview. Los chats y
-  datos de cada cuenta local están aislados por `user.id` y no se incluyen en
-  los instaladores.
-- **Markdown** sin `rehype-raw`: el HTML embebido no se ejecuta.
+- **Strict RLS** on `public.profiles`: each user only reads and updates their
+  own row; they cannot insert, delete or change `email`/`created_at`/`id`.
+- **CSP** in production: `script-src 'self'`, `connect-src` limited to Tauri IPC
+  and `https://*.supabase.co`; BYOK provider calls go out from Rust (not the
+  webview), `frame-ancestors 'none'`.
+- **Minimal capabilities**: `core:default` and `deep-link:default`. No shell,
+  filesystem, http or dialogs exposed to the webview. MCP tools and
+  folder/backup pickers run from scoped Rust commands; the chosen folder is
+  confined with `canonicalize` + prefix check. Opening the browser for OAuth is
+  done from Rust (`open_auth_url`).
+- **BYOK with no secrets in the repository**: only the Supabase
+  publishable/anon key is used; `service_role` is rejected. Provider keys live
+  per user in the OS keychain (encrypted fallback `0600`) and HTTP requests are
+  made from Rust, never from the webview. They are never stored in Supabase or
+  the repo.
+- **Encryption at rest**: workspace, session and automatic backup are encrypted
+  with AES-256-GCM and a master key in the OS keychain (fallback `0600`);
+  legacy plaintext files are migrated when read.
+- **Backups**: `.cogni` export/import encrypted with a password (Argon2id +
+  AES-256-GCM), bound to the account that exported it.
+- **MCP**: local tools (`read_file`, `list_files`, `search_text`, `write_file`,
+  `run_command`, `git_status`, `opencode_task`) are confined to the project and
+  require approval for writes/commands. External MCP servers (stdio/HTTP) store
+  their secrets in the keychain, apply the chosen permission policy and run
+  outside the webview. Chats and data for each local account are isolated by
+  `user.id` and are not included in the installers.
+- **Markdown** without `rehype-raw`: embedded HTML does not execute.
 
-Detalles completos en [`docs/SECURITY.md`](docs/SECURITY.md) y flujos de
-arquitectura en [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
-
----
-
-## Fases siguientes (opcional)
-
-- Firma de código/notarización y actualizador automático en los instaladores.
-- Pruebas E2E automáticas en CI además de la suite Vitest + tests Rust.
-
-Consulta [`docs/DISTRIBUTION.md`](docs/DISTRIBUTION.md) para compilar y
-distribuir en Windows, Linux y macOS.
+Full details in [`docs/SECURITY.md`](docs/SECURITY.md) and architecture flows in
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ---
 
-## Solución de problemas
+## Next phases (optional)
 
-| Síntoma | Causa probable | Solución |
+- Code signing/notarization and automatic updates for the installers.
+- Automated E2E tests in CI in addition to the Vitest + Rust test suites.
+
+See [`docs/DISTRIBUTION.md`](docs/DISTRIBUTION.md) to build and distribute on
+Windows, Linux and macOS.
+
+---
+
+## Troubleshooting
+
+| Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| Pantalla «Conecta tu proyecto de Supabase» | Faltan variables o la clave no es válida | Revisa `.env.local`, reinicia el servidor de desarrollo |
-| «No pudimos cargar tu perfil» | Migración sin aplicar o sin sesión | Ejecuta la migración (`supabase db push`) y pulsa Reintentar |
-| El correo de recuperación no abre la app | Redirect URL no permitida en Supabase | Añade `cognisphere://auth/reset-password` (y la URL web) en Redirect URLs |
-| OAuth dice «no está habilitado en Supabase» | Falta activar el proveedor o sus credenciales | Configura Google/GitHub en Authentication → Providers |
-| OAuth no vuelve a la app tras autorizar | Callback de Supabase o Redirect URL incorrectos | En el proveedor usa `https://<REF>.supabase.co/auth/v1/callback`; en Supabase añade `cognisphere://auth/callback` y `http://localhost:1420/auth/callback` |
-| El deep link no abre la app en Linux (p. ej. COSMIC) | El `xdg-open` genérico falla con rutas con espacios o con `Exec` entrecomillado | Ejecuta la app desde una ruta sin espacios (p. ej. `~/.local/bin/cognisphere-bot`); en Linux la app registra el handler con `Exec` sin comillas cuando la ruta no tiene caracteres reservados |
-| OAuth no muestra el navegador en Linux con Firefox/Wayland | Firefox puede iniciarse sin mapear la ventana en COSMIC/Wayland | La app abre la URL con `MOZ_ENABLE_WAYLAND=0` cuando hay XWayland, de modo que Firefox use la ventana X11; si usas otro navegador, se respeta el predeterminado |
-| Un proveedor responde 429 | Límite temporal del proveedor/modelo | El router prueba automáticamente el siguiente modelo/proveedor; espera unos segundos si todos están limitados |
-| «Un proveedor BYOK rechazó su clave» | Clave inválida/revocada o proveedor desactivado | Revisa la clave en Ajustes → BYOK (se guarda en el keychain del SO) |
-| La app usa respuestas simuladas | No hay proveedores BYOK configurados | Añade tu primera clave en Ajustes → BYOK; no hay claves preconfiguradas |
-| Una herramienta MCP no se ejecuta | Proveedor sin function calling, sin carpeta o servidor MCP caído | Usa un modelo compatible con tools, vincula una carpeta y pulsa «Probar» en Ajustes → MCP local |
-| Un servidor MCP externo no conecta | npx/uvx no instalado, URL/token incorrectos o servidor caído | Revisa comando/URL y pulsa «Probar»; Playwright/Fetch requieren Node/uv, GitHub/Context7 requieren token si aplica |
-| OpenCode no aparece en Ajustes | CLI no instalado o fuera del PATH | Instala OpenCode (`opencode --version`) y pulsa «Comprobar»; en Linux/macOS también se busca en `~/.opencode/bin` |
-| OpenCode falla o reintenta sin responder | Su proveedor/modelo configurado no está disponible (p. ej. servidor local apagado) | La app hace fallback a un modelo gratuito si OpenCode tiene OpenRouter; puedes fijar otro modelo en Ajustes → OpenCode |
-| Una herramienta MCP dice «solo en la app de escritorio» | Estás en el navegador de desarrollo | Prueba las herramientas locales desde Tauri |
-| No se puede restaurar una copia `.cogni` | Contraseña incorrecta o copia de otra cuenta | Usa la misma contraseña y la copia exportada por tu cuenta |
-| Registro no inicia sesión | Confirmación de correo activada | Abre el enlace del correo o desactívala solo para pruebas |
-| `npm run tauri:dev` falla en Linux | Faltan librerías del sistema | Instala las dependencias de la sección Requisitos |
-| `npm run tauri:build` falla al empaquetar | Faltan herramientas de bundle (AppImage/rpm) | Usa `npm run tauri:build -- --no-bundle` o instala esas herramientas |
+| “Connect your Supabase project” screen | Missing variables or invalid key | Check `.env.local`, restart the dev server |
+| “We couldn't load your profile” | Migration not applied or no session | Run the migration (`supabase db push`) and click Retry |
+| Recovery email doesn't open the app | Redirect URL not allowed in Supabase | Add `cognisphere://auth/reset-password` (and the web URL) in Redirect URLs |
+| OAuth says “not enabled in Supabase” | Provider or credentials not enabled | Configure Google/GitHub in Authentication → Providers |
+| OAuth doesn't return to the app after authorizing | Wrong Supabase callback or Redirect URL | In the provider use `https://<REF>.supabase.co/auth/v1/callback`; in Supabase add `cognisphere://auth/callback` and `http://localhost:1420/auth/callback` |
+| Deep link doesn't open the app on Linux (e.g. COSMIC) | Generic `xdg-open` fails with paths containing spaces or quoted `Exec` | Run the app from a path without spaces (e.g. `~/.local/bin/cognisphere-bot`); on Linux the app registers the handler with unquoted `Exec` when the path has no reserved characters |
+| OAuth doesn't show the browser on Linux with Firefox/Wayland | Firefox may start without mapping the window on COSMIC/Wayland | The app opens the URL with `MOZ_ENABLE_WAYLAND=0` when XWayland is available, so Firefox uses an X11 window; other browsers keep their default |
+| A provider returns 429 | Temporary provider/model rate limit | The router automatically tries the next model/provider; wait a few seconds if all are rate-limited |
+| “A BYOK provider rejected its key” | Invalid/revoked key or provider disabled | Check the key in Settings → BYOK (stored in the OS keychain) |
+| The app uses simulated responses | No BYOK providers configured | Add your first key in Settings → BYOK; there are no preconfigured keys |
+| An MCP tool doesn't run | Provider without function calling, no folder or MCP server down | Use a tool-capable model, link a folder and click “Test” in Settings → Local MCP |
+| An external MCP server won't connect | `npx`/`uvx` not installed, wrong URL/token or server down | Check command/URL and click “Test”; Playwright/Fetch need Node/uv, GitHub/Context7 need a token if applicable |
+| OpenCode doesn't appear in Settings | CLI not installed or not on PATH | Install OpenCode (`opencode --version`) and click “Check”; Linux/macOS also search `~/.opencode/bin` |
+| OpenCode fails or retries without responding | Its configured provider/model unavailable (e.g. local server off) | The app falls back to a free model if OpenCode has OpenRouter; you can set another model in Settings → OpenCode |
+| An MCP tool says “desktop app only” | You are in the dev browser | Test local tools from Tauri |
+| Can't restore a `.cogni` backup | Wrong password or backup from another account | Use the same password and the backup exported by your account |
+| Sign-up doesn't sign in | Email confirmation enabled | Open the link in the email or disable confirmation only for testing |
+| `npm run tauri:dev` fails on Linux | Missing system libraries | Install the dependencies from the Requirements section |
+| `npm run tauri:build` fails while bundling | Missing bundle tools (AppImage/rpm) | Use `npm run tauri:build -- --no-bundle` or install those tools |
 
 ---
 
-## Licencia
+## License
 
-Cognisphere Bot se publica bajo la licencia **MIT** (ver [`LICENSE`](LICENSE)).
-Puedes usar, copiar, modificar, fusionar, publicar, distribuir, sublicenciar y
-vender copias del software, siempre que se conserve el aviso de copyright y la
-licencia. El software se ofrece «tal cual», sin garantías.
+Cognisphere Bot is released under the **MIT** license (see [`LICENSE`](LICENSE)).
+You may use, copy, modify, merge, publish, distribute, sublicense and sell copies
+of the software, provided you keep the copyright notice and license. The
+software is provided “as is”, without warranty of any kind.
 
-Las dependencias, fuentes, componentes y marcas de terceros incluidos o
-referenciados (Tauri, React, Supabase, Geist, proveedores de IA, MCP, OpenCode,
-etc.) siguen sujetos a sus propias licencias y términos.
+Third-party dependencies, fonts, components and trademarks included or
+referenced (Tauri, React, Supabase, Geist, AI providers, MCP, OpenCode, etc.)
+remain subject to their own licenses and terms.
 
 ---
 
-## Notas legales
+## Legal notes
 
-El texto de Términos y Condiciones (versión `1.1`) y la Política de Privacidad
-(versión `1.0`), vigentes desde el 29 de diciembre de 2026, son textos base que
-deben revisarse con asesoría legal antes de publicar. El correo de contacto se
-puede configurar con `VITE_LEGAL_CONTACT_EMAIL`. Si cambias los Términos,
-actualiza `TERMS_VERSION` en `src/lib/constants.ts`: los usuarios con una
-versión anterior verán el gate de aceptación en su próximo inicio de sesión.
-Consulta [`docs/RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md) para los pasos
-externos de publicación (repositorio, secrets, firma, CI y revisión legal).
+The Terms and Conditions (version `1.1`) and Privacy Policy (version `1.0`),
+effective December 29, 2026, are baseline texts that should be reviewed with
+legal counsel before publishing. The contact email can be configured with
+`VITE_LEGAL_CONTACT_EMAIL`. If you change the Terms, update `TERMS_VERSION` in
+`src/lib/constants.ts`: users with an older version will see the acceptance gate
+on their next sign-in. See [`docs/RELEASE_CHECKLIST.md`](docs/RELEASE_CHECKLIST.md)
+for external publishing steps (repository, secrets, signing, CI and legal
+review).
