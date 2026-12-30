@@ -1,7 +1,12 @@
 {
   "name": "cognisphere-bot",
-  "private": true,
   "version": "0.1.0",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pepe-12321/cognisphere-bot.git"
+  },
+  "homepage": "https://cognisphere-bot.vercel.app",
   "description": "Cognisphere Bot — copiloto de desarrollo local-first para escritorio.",
   "type": "module",
   "scripts": {

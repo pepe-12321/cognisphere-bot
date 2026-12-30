@@ -9,12 +9,12 @@ Fecha: 29 de diciembre de 2026
 - [x] `verify:bundle` escanea contenido de `dist/`, archivos de texto del bundle y el binario principal en busca de claves (`sk-or-v1-`, `sk-proj-`, `sk-ant-`, tokens GitHub, Google API, PEM, JWT `service_role`) y rutas personales.
 - [x] Registro con confirmación de correo usa `emailRedirectTo` (deep link/callback de la app o `VITE_EMAIL_CONFIRM_REDIRECT_URL`).
 - [x] Política de Privacidad integrada en la app (registro, login y Ajustes) y Términos v1.1 actualizados.
-- [x] `LICENSE` propietario añadido; `homepage` muerto eliminado de `tauri.conf.json`.
+- [x] `LICENSE` MIT añadido (código abierto); `homepage` muerto eliminado de `tauri.conf.json`.
 - [x] `LEGAL_CONTACT_EMAIL` y URL de confirmación configurables por variables de entorno.
 
 ## Bloqueos externos (requieren credenciales, cuentas o decisiones del titular)
 
-- [x] **Repositorio propio:** `cognisphere-bot/` es un repositorio privado independiente en `https://github.com/pepe-12321/cognisphere-bot`, con el workflow `.github/workflows/release.yml` en su raíz.
+- [x] **Repositorio propio:** `cognisphere-bot/` es un repositorio público independiente (licencia MIT) en `https://github.com/pepe-12321/cognisphere-bot`, con el workflow `.github/workflows/release.yml` en su raíz.
 - [x] **Secrets públicos de Supabase en GitHub Actions:** `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` configurados en el repositorio.
 - [ ] **Secrets opcionales y de firma/updater:**
   - opcionales: `VITE_EMAIL_CONFIRM_REDIRECT_URL`, `VITE_LEGAL_CONTACT_EMAIL`

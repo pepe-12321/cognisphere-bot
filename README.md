@@ -5,6 +5,10 @@ agentes con mascota, historial persistido en tu dispositivo y una estética
 oscura, sobria y premium. **Supabase se usa solo para tu cuenta y tu perfil**;
 los agentes, prompts, conversaciones y mensajes se guardan en tu equipo.
 
+> **Código abierto (MIT):** [github.com/pepe-12321/cognisphere-bot](https://github.com/pepe-12321/cognisphere-bot) ·
+> **Web oficial:** [cognisphere-bot.vercel.app](https://cognisphere-bot.vercel.app) ·
+> **Web (código):** [github.com/pepe-12321/cognisphere-web](https://github.com/pepe-12321/cognisphere-web)
+
 > **Estado actual · v0.1 · Local-first + BYOK + MCP + OpenCode.** La app es
 > estrictamente **Bring Your Own Keys**: cada persona añade sus propias claves
 > de cualquier proveedor desde Ajustes → BYOK (OpenRouter, OpenAI, Anthropic,
@@ -449,6 +453,19 @@ distribuir en Windows, Linux y macOS.
 | Registro no inicia sesión | Confirmación de correo activada | Abre el enlace del correo o desactívala solo para pruebas |
 | `npm run tauri:dev` falla en Linux | Faltan librerías del sistema | Instala las dependencias de la sección Requisitos |
 | `npm run tauri:build` falla al empaquetar | Faltan herramientas de bundle (AppImage/rpm) | Usa `npm run tauri:build -- --no-bundle` o instala esas herramientas |
+
+---
+
+## Licencia
+
+Cognisphere Bot se publica bajo la licencia **MIT** (ver [`LICENSE`](LICENSE)).
+Puedes usar, copiar, modificar, fusionar, publicar, distribuir, sublicenciar y
+vender copias del software, siempre que se conserve el aviso de copyright y la
+licencia. El software se ofrece «tal cual», sin garantías.
+
+Las dependencias, fuentes, componentes y marcas de terceros incluidos o
+referenciados (Tauri, React, Supabase, Geist, proveedores de IA, MCP, OpenCode,
+etc.) siguen sujetos a sus propias licencias y términos.
 
 ---
 

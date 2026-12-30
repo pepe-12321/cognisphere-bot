@@ -117,13 +117,13 @@ Implementado y verificado con E2E (`qa_goal_features.cjs`) y tests unitarios:
 - **CI corregido:** `.github/workflows/release.yml` inyecta las variables públicas de Supabase y falla si faltan; añade `typecheck`, Vitest, `cargo test --lib`, build y `verify:bundle`. Requiere que `cognisphere-bot` sea la raíz de su propio repositorio.
 - **Registro con confirmación de correo:** `signUp` envía `emailRedirectTo` (deep link/callback de la app o `VITE_EMAIL_CONFIRM_REDIRECT_URL`); test unitario añadido.
 - **Privacidad:** nueva Política de Privacidad v1.0 integrada en registro, login y Ajustes; correo legal configurable con `VITE_LEGAL_CONTACT_EMAIL`.
-- **Licencia y metadata:** `LICENSE` propietario añadido; eliminado `homepage` inexistente de `tauri.conf.json`.
+- **Licencia y metadata:** `LICENSE` MIT añadido (proyecto open source); eliminado `homepage` inexistente de `tauri.conf.json`.
 - **Verificación de bundle reforzada:** escanea contenido de `dist/`, archivos de texto del bundle y binario principal en busca de claves/tokens/rutas personales, además de nombres prohibidos.
 - **Pendientes externos documentados en `docs/RELEASE_CHECKLIST.md`:** repositorio/remote GitHub, secrets de CI, compilación/pruebas nativas Windows/macOS, certificados de firma/notarización, decisión de auto-updater, dominio/email reales, revisión legal y configuración de producción de Supabase.
 
 ## Builds multiplataforma (GitHub Actions, 29 dic 2026)
 
-- **Repositorio:** `https://github.com/pepe-12321/cognisphere-bot` (privado), branch `main`, workflow `.github/workflows/release.yml`.
+- **Repositorio:** `https://github.com/pepe-12321/cognisphere-bot` (público, licencia MIT), branch `main`, workflow `.github/workflows/release.yml`.
 - **Run verificado:** `52643331091` — ✅ `ubuntu-22.04`, ✅ `windows-latest`, ✅ `macos-latest` (todos los pasos: typecheck, Vitest, `cargo test --lib`, build, `verify:bundle` y subida de artefactos).
 - **Correcciones de CI realizadas para las builds nativas:**
   - Node actualizado a **22** (Supabase JS 2.121 exige Node ≥ 22 y WebSocket nativo; en Node 20 fallaba la creación del cliente).

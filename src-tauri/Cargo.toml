@@ -6,6 +6,9 @@ name = "cognisphere-bot"
 version = "0.1.0"
 description = "Copiloto de desarrollo local-first para escritorio"
 authors = ["Cognisphere"]
+license = "MIT"
+repository = "https://github.com/pepe-12321/cognisphere-bot"
+homepage = "https://cognisphere-bot.vercel.app"
 edition = "2021"
 
 [lib]
