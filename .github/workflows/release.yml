@@ -79,14 +79,30 @@ jobs:
         working-directory: src-tauri
         run: cargo test --lib
 
+      - name: Configure optional macOS signing
+        if: matrix.platform == 'macos-latest'
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          # No definir APPLE_CERTIFICATE vacío: Tauri intentaría importar un p12
+          # inexistente y fallaría el empaquetado. Solo se exporta si existe.
+          if [ -n "$APPLE_CERTIFICATE" ]; then
+            echo "APPLE_CERTIFICATE<<COGNISPHERE_CERT_EOF" >> "$GITHUB_ENV"
+            printf '%s\n' "$APPLE_CERTIFICATE" >> "$GITHUB_ENV"
+            echo "COGNISPHERE_CERT_EOF" >> "$GITHUB_ENV"
+            echo "APPLE_CERTIFICATE_PASSWORD=$APPLE_CERTIFICATE_PASSWORD" >> "$GITHUB_ENV"
+            echo "APPLE_SIGNING_IDENTITY=$APPLE_SIGNING_IDENTITY" >> "$GITHUB_ENV"
+          elif [ -n "$APPLE_SIGNING_IDENTITY" ]; then
+            echo "APPLE_SIGNING_IDENTITY=$APPLE_SIGNING_IDENTITY" >> "$GITHUB_ENV"
+          fi
+
       - name: Build installers (macOS universal)
         if: matrix.platform == 'macos-latest'
         run: npm run tauri:build -- --target universal-apple-darwin
         env:
-          # Opcionales para firma/notarización; sin ellos se generan artefactos sin firmar.
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
