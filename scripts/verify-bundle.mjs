@@ -50,7 +50,14 @@ const secretPatterns = [
 ];
 
 const homeDir = os.homedir();
-const homeNeedle = homeDir && homeDir.length > 3 ? homeDir : null;
+// En los runners efímeros de GitHub Actions el compilador incrusta la ruta del
+// usuario del runner (p. ej. C:\Users\runneradmin en el binario de Windows).
+// Esa ruta no es dato personal del desarrollador; se ignora solo en CI y solo
+// para los nombres de usuario estándar de runner.
+const isCiRunnerHome =
+  process.env.CI === 'true' && /^(runner|runneradmin)$/i.test(path.basename(homeDir || ''));
+const homeNeedle =
+  !isCiRunnerHome && homeDir && homeDir.length > 3 ? homeDir : null;
 
 function walk(dir) {
   const files = [];
