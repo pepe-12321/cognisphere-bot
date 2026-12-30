@@ -135,7 +135,7 @@ export const MCP_TOOLS: readonly McpToolSpec[] = [
     label: 'OpenCode · programar',
     kind: 'opencode',
     description:
-      'Delega una tarea de programación en OpenCode (CLI local) sobre la carpeta vinculada. OpenCode puede leer/escribir archivos, ejecutar comandos y usar sus propios servidores MCP. Requiere aprobación del usuario.',
+      'Delega una tarea de programación en OpenCode (CLI local) sobre la carpeta vinculada. OpenCode puede leer/escribir archivos, ejecutar comandos y usar sus propios servidores MCP y los compartidos desde Cognisphere. Requiere aprobación del usuario.',
     requiresApproval: true,
     parameters: {
       type: 'object',
@@ -266,6 +266,8 @@ export async function executeMcpTool(
   projectRoot: string,
   options: {
     opencodeModel?: string | null;
+    userId?: string | null;
+    shareMcp?: boolean;
     onOpenCodeTool?: (tool: OpenCodeTaskToolEvent) => void;
   } = {},
 ): Promise<string> {
@@ -340,6 +342,8 @@ export async function executeMcpTool(
           prompt,
           requestId: makeOpenCodeRequestId(),
           model: options.opencodeModel ?? null,
+          userId: options.userId ?? null,
+          shareMcp: options.shareMcp === true,
         },
         { onTool: options.onOpenCodeTool },
       );

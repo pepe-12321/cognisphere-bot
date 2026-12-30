@@ -256,6 +256,8 @@ export interface UserWorkspace {
   opencodeEnabled?: boolean;
   /** Modelo explícito para OpenCode (`proveedor/modelo`). Vacío = configuración de OpenCode. */
   opencodeModel?: string;
+  /** Compartir los servidores MCP habilitados en Cognisphere con OpenCode al ejecutar tareas. */
+  opencodeShareMcp?: boolean;
   /** Habilidades reutilizables compartidas por todos los bots del usuario. */
   skills?: Skill[];
   /** Rutinas locales programadas (se ejecutan mientras la app está abierta). */
@@ -298,6 +300,8 @@ export interface ChatRequest {
   opencodeSessionId?: string | null;
   /** Modelo explícito para OpenCode; null/undefined usa la configuración de OpenCode. */
   opencodeModel?: string | null;
+  /** Compartir servidores MCP de Cognisphere con OpenCode en este turno. */
+  opencodeShareMcp?: boolean;
   /** Habilidades habilitadas del usuario para inyectar en el system prompt. */
   skills?: Skill[];
   /** Modo rápido activado en Ajustes. */

@@ -64,20 +64,26 @@ pub struct McpServerPublic {
     created_at: String,
 }
 
+impl McpServerPublic {
+    pub(crate) fn server_name(&self) -> &str {
+        &self.name
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct McpServerInput {
-    id: Option<String>,
-    name: String,
-    preset_id: Option<String>,
-    transport: String,
-    command: Option<String>,
-    args: Option<Vec<String>>,
-    url: Option<String>,
-    env: Option<HashMap<String, String>>,
-    headers: Option<HashMap<String, String>>,
-    enabled: Option<bool>,
-    approval_policy: Option<String>,
+    pub(crate) id: Option<String>,
+    pub(crate) name: String,
+    pub(crate) preset_id: Option<String>,
+    pub(crate) transport: String,
+    pub(crate) command: Option<String>,
+    pub(crate) args: Option<Vec<String>>,
+    pub(crate) url: Option<String>,
+    pub(crate) env: Option<HashMap<String, String>>,
+    pub(crate) headers: Option<HashMap<String, String>>,
+    pub(crate) enabled: Option<bool>,
+    pub(crate) approval_policy: Option<String>,
 }
 
 #[derive(Serialize, Clone)]
@@ -136,6 +142,18 @@ pub struct McpCallResult {
     text: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     images: Vec<McpCallImage>,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct McpRuntimeServer {
+    pub name: String,
+    pub transport: String,
+    pub command: Option<String>,
+    pub args: Vec<String>,
+    pub url: Option<String>,
+    pub env: HashMap<String, String>,
+    pub headers: HashMap<String, String>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -288,6 +306,31 @@ pub fn load_servers(data_dir: &Path, user_id: &str) -> Result<Vec<McpServerPubli
         .users
         .get(user_id)
         .map(|user| user.servers.iter().map(public_server).collect())
+        .unwrap_or_default())
+}
+
+/** Devuelve los servidores habilitados con secretos solo para consumo interno de Rust (p. ej. puente OpenCode). */
+pub fn runtime_servers(data_dir: &Path, user_id: &str) -> Result<Vec<McpRuntimeServer>, String> {
+    validate_user(user_id)?;
+    let store = load_store(data_dir)?;
+    Ok(store
+        .users
+        .get(user_id)
+        .map(|user| {
+            user.servers
+                .iter()
+                .filter(|server| server.enabled)
+                .map(|server| McpRuntimeServer {
+                    name: server.name.clone(),
+                    transport: server.transport.clone(),
+                    command: server.command.clone(),
+                    args: server.args.clone(),
+                    url: server.url.clone(),
+                    env: server.env.clone(),
+                    headers: server.headers.clone(),
+                })
+                .collect()
+        })
         .unwrap_or_default())
 }
 

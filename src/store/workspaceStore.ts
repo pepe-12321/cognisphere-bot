@@ -98,6 +98,7 @@ export interface WorkspaceState {
   selectProject: (userId: string, projectPath: string) => void;
   removeProject: (userId: string, projectPath: string) => void;
   setOpenCodeEnabled: (userId: string, enabled: boolean) => void;
+  setOpenCodeShareMcp: (userId: string, enabled: boolean) => void;
   setOpenCodeModel: (userId: string, model: string) => void;
   setFastMode: (userId: string, enabled: boolean) => void;
   setSilentTools: (userId: string, enabled: boolean) => void;
@@ -501,6 +502,7 @@ async function runTurn(
       project: project ?? null,
       opencodeEnabled: opencodeEnabled !== false,
       opencodeModel: opencodeModel ?? null,
+      opencodeShareMcp: get().workspaces[userId]?.opencodeShareMcp !== false,
       opencodeSessionId: opencodeSessionId ?? null,
       agents,
       skills: get().workspaces[userId]?.skills ?? [],
@@ -1424,6 +1426,7 @@ function sanitizeWorkspaces(input: unknown): Record<string, UserWorkspace> {
       projects,
       activeProjectPath: activeProject?.path ?? null,
       opencodeEnabled: raw.opencodeEnabled !== false,
+      opencodeShareMcp: raw.opencodeShareMcp !== false,
       opencodeModel:
         typeof raw.opencodeModel === 'string' &&
         raw.opencodeModel.trim().length > 0 &&
@@ -2300,6 +2303,19 @@ export const useWorkspaceStore = create<WorkspaceState>()(
             workspaces: {
               ...state.workspaces,
               [userId]: { ...workspace, opencodeEnabled: enabled },
+            },
+          };
+        });
+      },
+
+      setOpenCodeShareMcp: (userId, enabled) => {
+        set((state) => {
+          const workspace = state.workspaces[userId];
+          if (!workspace) return {};
+          return {
+            workspaces: {
+              ...state.workspaces,
+              [userId]: { ...workspace, opencodeShareMcp: enabled },
             },
           };
         });

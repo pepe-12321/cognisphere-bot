@@ -5,6 +5,7 @@ mod local_models;
 mod mcp;
 mod mcp_client;
 mod opencode;
+mod opencode_mcp;
 mod remote_approval;
 mod secrets;
 
@@ -519,19 +520,33 @@ fn opencode_status() -> opencode::OpenCodeStatus {
 
 #[tauri::command]
 async fn opencode_run(
+    app: AppHandle,
     project_root: String,
     prompt: String,
     session_id: Option<String>,
     model: Option<String>,
     request_id: String,
+    user_id: Option<String>,
+    share_mcp: Option<bool>,
     channel: tauri::ipc::Channel<serde_json::Value>,
 ) -> Result<opencode::OpenCodeOutcome, String> {
     let request_id = request_id.trim().to_string();
     if request_id.is_empty() || request_id.len() > 128 {
         return Err("Identificador de petición no válido.".to_string());
     }
+    let bridge_path = if share_mcp.unwrap_or(false) {
+        if let Some(uid) = user_id.as_deref().map(str::trim).filter(|value| !value.is_empty()) {
+            let dir = data_dir(&app)?;
+            opencode_mcp::write_bridge_config(&dir, uid, &request_id, Some(&project_root))?
+        } else {
+            None
+        }
+    } else {
+        None
+    };
     let cancel = opencode::register_cancel(&request_id);
     let cancel_id = request_id.clone();
+    let bridge_for_task = bridge_path.clone();
     let joined = tauri::async_runtime::spawn_blocking(move || {
         opencode::run_blocking(
             &project_root,
@@ -541,12 +556,29 @@ async fn opencode_run(
             &request_id,
             &cancel,
             &channel,
+            bridge_for_task.as_deref(),
         )
     })
     .await;
     opencode::unregister_cancel(&cancel_id);
+    opencode_mcp::cleanup_bridge_config(bridge_path.as_deref());
     let result = joined.map_err(|error| format!("No se pudo ejecutar OpenCode: {error}"))?;
     result
+}
+
+#[tauri::command]
+fn opencode_mcp_status(project_root: Option<String>) -> opencode_mcp::OpenCodeMcpStatus {
+    opencode_mcp::status(project_root.as_deref())
+}
+
+#[tauri::command]
+fn opencode_import_mcp_servers(
+    app: AppHandle,
+    user_id: String,
+    project_root: Option<String>,
+) -> Result<opencode_mcp::OpenCodeImportSummary, String> {
+    let dir = data_dir(&app)?;
+    opencode_mcp::import_to_cognisphere(&dir, &user_id, project_root.as_deref())
 }
 
 #[tauri::command]
@@ -822,6 +854,8 @@ pub fn run() {
             opencode_status,
             opencode_run,
             opencode_cancel,
+            opencode_mcp_status,
+            opencode_import_mcp_servers,
             open_auth_url,
             detect_local_models,
             connector_send,

@@ -469,6 +469,7 @@ fn run_once(
     request_id: &str,
     cancel: &Arc<AtomicBool>,
     channel: &Channel<Value>,
+    bridge_config: Option<&Path>,
 ) -> Result<OpenCodeOutcome, String> {
     let mut command = Command::new(binary);
     command
@@ -501,6 +502,9 @@ fn run_once(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    if let Some(config_path) = bridge_config {
+        command.env("OPENCODE_CONFIG", config_path);
+    }
 
     let mut child = command
         .spawn()
@@ -668,6 +672,7 @@ pub fn run_blocking(
     request_id: &str,
     cancel: &Arc<AtomicBool>,
     channel: &Channel<Value>,
+    bridge_config: Option<&Path>,
 ) -> Result<OpenCodeOutcome, String> {
     let prompt = prompt.trim();
     if prompt.is_empty() || prompt.chars().count() > MAX_PROMPT_CHARS {
@@ -703,6 +708,7 @@ pub fn run_blocking(
         request_id,
         cancel,
         channel,
+        bridge_config,
     )?;
     if explicit_model.is_some()
         || outcome.ok
@@ -748,6 +754,7 @@ pub fn run_blocking(
             request_id,
             cancel,
             channel,
+            bridge_config,
         )?;
         if retry.ok {
             return Ok(retry);
@@ -863,6 +870,7 @@ exit 0
             &request_id,
             &cancel,
             &channel,
+            None,
         )
         .unwrap();
         unregister_cancel(&request_id);
@@ -903,6 +911,7 @@ exit 1
             &request_id,
             &cancel,
             &channel,
+            None,
         )
         .unwrap();
         unregister_cancel(&request_id);

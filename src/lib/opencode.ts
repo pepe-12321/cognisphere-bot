@@ -16,6 +16,32 @@ export interface OpenCodeToolEvent {
   output?: string | null;
 }
 
+export interface OpenCodeMcpServerInfo {
+  name: string;
+  transport: 'local' | 'remote' | string;
+  enabled: boolean;
+  commandDisplay?: string | null;
+  urlHost?: string | null;
+  envKeys: string[];
+  headerKeys: string[];
+  source: string;
+  status: 'ready' | 'disabled' | 'missing-command' | 'invalid' | string;
+  statusDetail?: string | null;
+}
+
+export interface OpenCodeMcpStatus {
+  configFiles: string[];
+  servers: OpenCodeMcpServerInfo[];
+  warnings: string[];
+}
+
+export interface OpenCodeImportSummary {
+  imported: number;
+  skipped: number;
+  errors: string[];
+  status: OpenCodeMcpStatus;
+}
+
 export interface OpenCodeOutcome {
   ok: boolean;
   exitCode?: number | null;
@@ -52,6 +78,44 @@ export async function getOpenCodeStatus(): Promise<OpenCodeStatus> {
   }
 }
 
+export async function getOpenCodeMcpStatus(
+  projectRoot?: string | null,
+): Promise<OpenCodeMcpStatus> {
+  if (!isTauri()) {
+    return {
+      configFiles: [],
+      servers: [],
+      warnings: ['El estado MCP de OpenCode solo está disponible en la app de escritorio.'],
+    };
+  }
+  try {
+    return await invokeTauri<OpenCodeMcpStatus>('opencode_mcp_status', {
+      projectRoot: projectRoot?.trim() || null,
+    });
+  } catch (error) {
+    return {
+      configFiles: [],
+      servers: [],
+      warnings: [
+        error instanceof Error ? error.message : 'No se pudo leer la configuración MCP de OpenCode.',
+      ],
+    };
+  }
+}
+
+export async function importOpenCodeMcpServers(
+  userId: string,
+  projectRoot?: string | null,
+): Promise<OpenCodeImportSummary> {
+  if (!isTauri()) {
+    throw new Error('La importación de MCP de OpenCode está disponible en la app de escritorio.');
+  }
+  return invokeTauri<OpenCodeImportSummary>('opencode_import_mcp_servers', {
+    userId,
+    projectRoot: projectRoot?.trim() || null,
+  });
+}
+
 function makeRequestId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
   return `oc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}`;
@@ -73,6 +137,8 @@ export async function runOpenCode(
     sessionId?: string | null;
     requestId?: string;
     model?: string | null;
+    userId?: string | null;
+    shareMcp?: boolean;
   },
   handlers: OpenCodeHandlers = {},
   signal?: AbortSignal,
@@ -139,6 +205,8 @@ export async function runOpenCode(
       sessionId: params.sessionId?.trim() || null,
       model: params.model?.trim() || null,
       requestId,
+      userId: params.userId?.trim() || null,
+      shareMcp: params.shareMcp === true,
       channel,
     });
   } finally {

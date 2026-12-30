@@ -190,6 +190,15 @@ export function McpSettings({ userId }: McpSettingsProps) {
     };
   }, [userId]);
 
+  useEffect(() => {
+    const onChanged = () => {
+      void reload();
+    };
+    window.addEventListener('cognisphere:mcp-servers-changed', onChanged);
+    return () => window.removeEventListener('cognisphere:mcp-servers-changed', onChanged);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
+
   const openNew = (presetId = 'playwright') => {
     setForm(emptyForm(presetId));
     setFormError(null);

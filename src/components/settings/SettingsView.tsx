@@ -677,7 +677,7 @@ export function SettingsView({ onBack, onOpenSidebar }: SettingsViewProps) {
 
             {/* OpenCode: delegación de programación */}
             <div id="settings-opencode" className="scroll-mt-4">
-              <OpenCodeSettings />
+              {user ? <OpenCodeSettings userId={user.id} /> : <OpenCodeSettings />}
             </div>
 
             {/* Habilidades reutilizables (inspirado en Grok Bot / OpenBot) */}

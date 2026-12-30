@@ -397,7 +397,7 @@ function buildOpenCodePrompt(request: ChatRequest): string {
   } else {
     parts.push(
       `Trabajas dentro del proyecto local «${project.name}» (${project.path}) como agente de programación en OpenCode. ` +
-        'Dispones de tus propias herramientas de OpenCode (lectura, escritura y edición de archivos, terminal y servidores MCP configurados en OpenCode). ' +
+        'Dispones de tus propias herramientas de OpenCode (lectura, escritura y edición de archivos, terminal, servidores MCP configurados en OpenCode y servidores MCP compartidos desde Cognisphere si están activos). ' +
         'Úsalas para inspeccionar y modificar el proyecto cuando sea necesario; no inventes archivos, comandos ni resultados.',
     );
     if (history.length > 0) {
@@ -496,6 +496,9 @@ async function tryOpenCodeDelegation(
       (status.version
         ? `OpenCode ${status.version} ejecutará la tarea en la carpeta vinculada con su configuración y servidores MCP.`
         : 'OpenCode ejecutará la tarea en la carpeta vinculada con su configuración y servidores MCP.') +
+      (request.opencodeShareMcp !== false
+        ? ' Se compartirán tus servidores MCP de Cognisphere con esta ejecución.'
+        : '') +
       (configuredModel ? ` Modelo forzado: ${configuredModel}.` : '') +
       (openCodeAuto ? ' El bot está en modo autónomo: se ejecutará sin esperar aprobación.' : ''),
     input: basePrompt.slice(0, 12000),
@@ -538,6 +541,8 @@ async function tryOpenCodeDelegation(
       sessionId: request.opencodeSessionId ?? null,
       model: configuredModel,
       requestId: makeOpenCodeRequestId(),
+      userId: request.userId ?? null,
+      shareMcp: request.opencodeShareMcp !== false,
     },
     {
       onDelta: (text) => {
@@ -1633,6 +1638,7 @@ export class ByokRouterProvider implements ChatProvider {
                   project: request.project ?? null,
                   opencodeEnabled: request.opencodeEnabled,
                   opencodeModel: request.opencodeModel ?? null,
+                  opencodeShareMcp: request.opencodeShareMcp,
                   opencodeSessionId: null,
                   agents: request.agents,
                   skills: request.skills,
@@ -1818,6 +1824,8 @@ export class ByokRouterProvider implements ChatProvider {
                   spec.name === 'opencode_task'
                     ? await executeMcpTool(spec.name, parsedArgs, project.path, {
                         opencodeModel: request.opencodeModel ?? null,
+                        userId: request.userId ?? null,
+                        shareMcp: request.opencodeShareMcp !== false,
                         onOpenCodeTool: (tool) => {
                           const kind = openCodeToolKind(tool.tool);
                           const inputRecord =

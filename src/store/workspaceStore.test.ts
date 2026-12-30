@@ -854,9 +854,11 @@ describe('workspaceStore', () => {
     useWorkspaceStore.getState().ensureWorkspace(userId);
     const workspace = useWorkspaceStore.getState().workspaces[userId];
     expect(workspace.onboardingCompleted).toBe(false);
+    expect(workspace.opencodeShareMcp).toBe(true);
     const agentId = workspace.agents[0].id;
 
     useWorkspaceStore.getState().setLanguage(userId, 'en');
+    useWorkspaceStore.getState().setOpenCodeShareMcp(userId, false);
     useWorkspaceStore.getState().setOnboardingCompleted(userId, true);
     useWorkspaceStore.getState().updateAgent(userId, agentId, {
       name: workspace.agents[0].name,
@@ -882,6 +884,7 @@ describe('workspaceStore', () => {
 
     const next = useWorkspaceStore.getState().workspaces[userId];
     expect(next.language).toBe('en');
+    expect(next.opencodeShareMcp).toBe(false);
     expect(next.onboardingCompleted).toBe(true);
     expect(next.agents.find((agent) => agent.id === agentId)?.autonomy).toBe('autonomous');
     expect(next.connectors?.[0]).toMatchObject({ label: 'Alertas', notifyApprovals: true });

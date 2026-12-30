@@ -47,6 +47,7 @@ interface WorkspaceActions {
   selectProject: (projectPath: string) => void;
   removeProject: (projectPath: string) => void;
   setOpenCodeEnabled: (enabled: boolean) => void;
+  setOpenCodeShareMcp: (enabled: boolean) => void;
   setOpenCodeModel: (model: string) => void;
   setFastMode: (enabled: boolean) => void;
   setSilentTools: (enabled: boolean) => void;
@@ -88,6 +89,7 @@ interface WorkspaceContextValue {
   project: ProjectRef | null;
   projects: ProjectRef[];
   opencodeEnabled: boolean;
+  opencodeShareMcp: boolean;
   opencodeModel: string;
   fastMode: boolean;
   silentTools: boolean;
@@ -190,6 +192,7 @@ export function WorkspaceProvider({ userId, children }: { userId: string; childr
       selectProject: (projectPath) => store().selectProject(userId, projectPath),
       removeProject: (projectPath) => store().removeProject(userId, projectPath),
       setOpenCodeEnabled: (enabled) => store().setOpenCodeEnabled(userId, enabled),
+      setOpenCodeShareMcp: (enabled) => store().setOpenCodeShareMcp(userId, enabled),
       setOpenCodeModel: (model) => store().setOpenCodeModel(userId, model),
       setFastMode: (enabled) => store().setFastMode(userId, enabled),
       setSilentTools: (enabled) => store().setSilentTools(userId, enabled),
@@ -263,6 +266,7 @@ export function WorkspaceProvider({ userId, children }: { userId: string; childr
       project: workspace.project ?? null,
       projects: workspace.projects ?? (workspace.project ? [workspace.project] : []),
       opencodeEnabled: workspace.opencodeEnabled !== false,
+      opencodeShareMcp: workspace.opencodeShareMcp !== false,
       opencodeModel: workspace.opencodeModel ?? '',
       fastMode: workspace.fastMode !== false,
       silentTools: workspace.silentTools === true,
