@@ -14,7 +14,7 @@ Alcance: autenticación, chat individual y grupal, mensajería entre bots, BYOK/
 ## Verificación
 
 - `npm run typecheck` ✅
-- Vitest: **107/107** pruebas ✅.
+- Vitest: **108/108** pruebas ✅.
 - Rust: **17 pasadas + 1 ignorada** (`cargo test --lib`) ✅.
 - E2E Playwright (`qa_new_features.cjs`): Términos v1.1, nuevas secciones de Ajustes, presets MCP Memory/Sequential Thinking, CRUD de habilidades, rutina creada/ejecutada/persistida, memoria recordada/borrada, nombres duplicados, paleta `Ctrl+K`, búsqueda en historial, sin errores de consola ✅.
 - E2E modo rápido (`qa_fast_toggle.cjs`): activado por defecto, desactivación persistente y reactivación ✅.
@@ -120,3 +120,20 @@ Implementado y verificado con E2E (`qa_goal_features.cjs`) y tests unitarios:
 - **Licencia y metadata:** `LICENSE` propietario añadido; eliminado `homepage` inexistente de `tauri.conf.json`.
 - **Verificación de bundle reforzada:** escanea contenido de `dist/`, archivos de texto del bundle y binario principal en busca de claves/tokens/rutas personales, además de nombres prohibidos.
 - **Pendientes externos documentados en `docs/RELEASE_CHECKLIST.md`:** repositorio/remote GitHub, secrets de CI, compilación/pruebas nativas Windows/macOS, certificados de firma/notarización, decisión de auto-updater, dominio/email reales, revisión legal y configuración de producción de Supabase.
+
+## Builds multiplataforma (GitHub Actions, 29 dic 2026)
+
+- **Repositorio:** `https://github.com/pepe-12321/cognisphere-bot` (privado), branch `main`, workflow `.github/workflows/release.yml`.
+- **Run verificado:** `52643331091` — ✅ `ubuntu-22.04`, ✅ `windows-latest`, ✅ `macos-latest` (todos los pasos: typecheck, Vitest, `cargo test --lib`, build, `verify:bundle` y subida de artefactos).
+- **Correcciones de CI realizadas para las builds nativas:**
+  - Node actualizado a **22** (Supabase JS 2.121 exige Node ≥ 22 y WebSocket nativo; en Node 20 fallaba la creación del cliente).
+  - Test de `run_command` portable en Windows (`echo hola` vs `printf hola`).
+  - `verify-bundle` detecta bundles por target (incluido `universal-apple-darwin`) y el binario `.exe` de Windows; en CI ignora únicamente la ruta del usuario efímero del runner (`runner`/`runneradmin`) que el compilador incrusta en el binario.
+  - macOS universal (`--target universal-apple-darwin`) con targets `x86_64-apple-darwin` + `aarch64-apple-darwin`.
+  - Variables de firma macOS solo se exportan si `APPLE_CERTIFICATE` existe (antes se exportaban vacías y Tauri intentaba importar un PKCS#12 inexistente).
+- **Instaladores generados:**
+  - **Windows x64:** NSIS `Cognisphere Bot_0.1.0_x64-setup.exe` (2.46 MiB) y MSI `Cognisphere Bot_0.1.0_x64_en-US.msi` (3.20 MiB).
+  - **macOS universal (x86_64 + arm64):** `Cognisphere Bot_0.1.0_universal.dmg` (6.27 MiB) y `.app` (binario Mach-O universal verificado; `com.cognisphere.bot`, esquema `cognisphere://`, mínimo macOS 10.15).
+  - **Linux x64:** `.deb` (4.0 MiB), `.rpm` (4.0 MiB) y `.AppImage` (78.65 MiB).
+- **Descarga local:** `releases/v0.1.0/` (ignorado por git) con copias planas, `SHA256SUMS.txt` y `README.txt`. Checksums verificados con `sha256sum -c`.
+- **Firma:** builds sin certificado; macOS ad-hoc y Windows sin firmar (SmartScreen/Gatekeeper advertirán al usuario). Pendiente de certificados del titular.

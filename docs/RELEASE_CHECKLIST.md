@@ -14,16 +14,15 @@ Fecha: 29 de diciembre de 2026
 
 ## Bloqueos externos (requieren credenciales, cuentas o decisiones del titular)
 
-- [ ] **Repositorio propio:** `cognisphere-bot/` debe ser la raíz de su propio repositorio GitHub (hoy está como carpeta sin commitear dentro del repo Forger). El workflow `.github/workflows/release.yml` solo se ejecuta si está en la raíz del repo publicado.
-- [ ] **Secrets de GitHub Actions:**
-  - `VITE_SUPABASE_URL`
-  - `VITE_SUPABASE_PUBLISHABLE_KEY`
+- [x] **Repositorio propio:** `cognisphere-bot/` es un repositorio privado independiente en `https://github.com/pepe-12321/cognisphere-bot`, con el workflow `.github/workflows/release.yml` en su raíz.
+- [x] **Secrets públicos de Supabase en GitHub Actions:** `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` configurados en el repositorio.
+- [ ] **Secrets opcionales y de firma/updater:**
   - opcionales: `VITE_EMAIL_CONFIRM_REDIRECT_URL`, `VITE_LEGAL_CONTACT_EMAIL`
   - firma macOS: `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`
   - firma Windows: configurar certificado y pasos de firma en el runner (pendiente de credenciales)
   - updater: `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` + endpoint público si se activa actualización automática
-- [ ] **Ejecutar el workflow en ubuntu-22.04, windows-latest y macos-latest** y probar instaladores limpios en los tres sistemas. Solo Linux se compiló localmente (`.deb` y `.AppImage`).
-- [ ] **Firma y notarización:** sin Developer ID + notarización macOS y firma Windows, los sistemas operativos mostrarán bloqueos/advertencias al usuario.
+- [x] **Workflow ejecutado en ubuntu-22.04, windows-latest y macos-latest:** run `52643331091` en verde (typecheck, Vitest 108/108, `cargo test --lib`, build y `verify:bundle` en los tres runners). Instaladores descargados en `releases/v0.1.0/` (ignorado por git): Windows NSIS `.exe` + MSI, macOS universal `.dmg` + `.app`, Linux `.deb` + `.rpm` + `.AppImage`. Falta probar la instalación en máquinas limpias Windows/macOS.
+- [ ] **Firma y notarización:** sin Developer ID + notarización macOS y firma Windows, los sistemas operativos mostrarán bloqueos/advertencias al usuario. Los builds actuales de macOS son ad-hoc (universal x86_64 + arm64) y los de Windows sin firmar.
 - [ ] **Auto-updater:** decidir si se publica con actualizaciones manuales (v0.1.0) o configurar `tauri-plugin-updater`, endpoint y claves de firma.
 - [ ] **Supabase producción:** confirmar Site URL y Redirect URLs (`cognisphere://auth/callback`, `cognisphere://auth/reset-password`, URL web de producción), proveedores Google/GitHub, plantillas de email y migraciones aplicadas.
 - [ ] **Dominio y contacto reales:** `cognisphere.app` no resuelve actualmente. Definir dominio, correo legal real (`VITE_LEGAL_CONTACT_EMAIL`) y publicar la Política de Privacidad/Términos en una URL pública si corresponde.
