@@ -10,6 +10,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { Agent } from '../../types';
+import { useI18n } from '../../lib/useI18n';
 import { BotAvatar } from '../bots/BotAvatar';
 
 interface Suggestion {
@@ -19,26 +20,6 @@ interface Suggestion {
   prompt: string;
 }
 
-const SUGGESTIONS: Suggestion[] = [
-  {
-    icon: FileSearch,
-    title: 'Revisar y validar',
-    description: 'Lee el proveedor de chat y ejecuta las pruebas con tu aprobación.',
-    prompt: 'Revisa el archivo src/providers/chat/mockProvider.ts y ejecuta los tests.',
-  },
-  {
-    icon: ListTree,
-    title: 'Plan de migración local',
-    description: 'Fases, riesgos y criterios para llevar el historial a SQLite.',
-    prompt: 'Diséñame un plan para migrar el almacenamiento local a SQLite sin tocar la UI.',
-  },
-  {
-    icon: Waypoints,
-    title: 'Arquitectura MCP',
-    description: 'Cómo desacoplar la interfaz de los proveedores de herramientas.',
-    prompt: '¿Cómo desacoplo la UI de los proveedores MCP usando el contrato ChatProvider?',
-  },
-];
 
 export function ChatEmptyState({
   agent,
@@ -49,6 +30,7 @@ export function ChatEmptyState({
   agents?: Agent[];
   onSuggestion: (prompt: string) => void;
 }) {
+  const { t } = useI18n();
   const isGroup = agent.kind === 'group';
   const members = isGroup
     ? (agent.memberIds ?? [])
@@ -60,31 +42,50 @@ export function ChatEmptyState({
     ? [
         {
           icon: UsersRound,
-          title: 'Reparto de tareas',
-          description: 'Los bots se presentan, proponen y se reparten el trabajo.',
-          prompt: 'Presentaos y repartid las tareas para revisar el backend del proyecto.',
+          title: t('chat.groupTasks'),
+          description: t('chat.groupTasksDesc'),
+          prompt: t('chat.groupTasksPrompt'),
         },
         {
           icon: ListTree,
-          title: 'Revisión en equipo',
-          description: 'Cada bot aporta su perspectiva sobre el proyecto.',
-          prompt: 'Revisad juntos el proyecto y decid qué riesgos y mejoras priorizar.',
+          title: t('chat.groupReview'),
+          description: t('chat.groupReviewDesc'),
+          prompt: t('chat.groupReviewPrompt'),
         },
         firstMember
           ? {
               icon: AtSign,
-              title: `Mencionar a ${firstMember.name}`,
-              description: 'Solo responde el bot mencionado con @Nombre.',
-              prompt: `@${firstMember.name} revisa el backend y dime qué falla.`,
+              title: t('chat.groupMention', { name: firstMember.name }),
+              description: t('chat.groupMentionDesc'),
+              prompt: t('chat.groupMentionPrompt', { name: firstMember.name }),
             }
           : {
               icon: Bot,
-              title: 'Mencionar a un bot',
-              description: 'Escribe @Nombre para que responda solo ese bot.',
-              prompt: '@Bot revisa el backend y dime qué falla.',
+              title: t('chat.mentionBot'),
+              description: t('chat.mentionBotDesc'),
+              prompt: t('chat.mentionBotPrompt'),
             },
       ]
-    : SUGGESTIONS;
+    : [
+        {
+          icon: FileSearch,
+          title: t('chat.review'),
+          description: t('chat.reviewDesc'),
+          prompt: t('chat.reviewPrompt'),
+        },
+        {
+          icon: ListTree,
+          title: t('chat.plan'),
+          description: t('chat.planDesc'),
+          prompt: t('chat.planPrompt'),
+        },
+        {
+          icon: Waypoints,
+          title: t('chat.mcp'),
+          description: t('chat.mcpDesc'),
+          prompt: t('chat.mcpPrompt'),
+        },
+      ];
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -97,27 +98,22 @@ export function ChatEmptyState({
             <div>
               <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-accent">
                 {isGroup
-                  ? `Chat grupal · ${members.length} ${members.length === 1 ? 'bot' : 'bots'}`
-                  : 'Bot local · BYOK'}
+                  ? `${t('chat.groupChat')} · ${members.length} ${members.length === 1 ? 'bot' : 'bots'}`
+                  : t('chat.botLocal')}
               </p>
               <p className="mt-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-ink-4">
-                {isGroup
-                  ? 'Responde el grupo o menciona con @Nombre'
-                  : 'Router automático por tarea'}
+                {isGroup ? t('chat.groupRespond') : t('chat.router')}
               </p>
             </div>
           </div>
 
           <h2 className="mt-6 text-balance text-[28px] font-semibold leading-[1.12] tracking-[-0.03em] text-ink sm:text-[34px]">
-            {isGroup ? agent.name : `${agent.name} está listo.`}
+            {isGroup ? agent.name : `${agent.name} ${t('chat.ready')}`}
             <br />
-            <span className="text-ink-3">¿Qué construimos hoy?</span>
+            <span className="text-ink-3">{t('chat.askTitle')}</span>
           </h2>
           <p className="mt-3.5 max-w-[560px] text-[14px] leading-relaxed text-ink-3 text-pretty">
-            {agent.description ||
-              (isGroup
-                ? 'Todos los bots del grupo ven la conversación y responden en simultáneo. Escribe @Nombre para que responda solo ese bot, @everyone para que respondan todos, o pídeles que se deleguen tareas entre ellos.'
-                : 'Pide una revisión, un plan o una explicación técnica. El contexto de esta conversación se guarda solo en tu dispositivo.')}
+            {agent.description || (isGroup ? t('chat.groupDesc') : t('chat.singleDesc'))}
           </p>
 
           {isGroup && members.length > 0 ? (
@@ -127,7 +123,7 @@ export function ChatEmptyState({
                   key={member.id}
                   type="button"
                   onClick={() => onSuggestion(`@${member.name} `)}
-                  title={`Mencionar a ${member.name}`}
+                  title={t('chat.groupMention', { name: member.name })}
                   className="inline-flex items-center gap-1.5 rounded-full border border-line bg-panel/70 py-1 pl-1.5 pr-2.5 text-[11.5px] font-medium text-ink-3 transition-colors hover:border-line-strong hover:bg-panel hover:text-ink"
                 >
                   <BotAvatar variant={member.avatar} size={20} />
@@ -139,7 +135,7 @@ export function ChatEmptyState({
 
           <div className="mt-8">
             <p className="mb-2.5 font-mono text-[10px] uppercase tracking-[0.16em] text-ink-4">
-              Prueba con una tarea
+              {t('chat.tryTask')}
             </p>
             <div className="grid gap-2.5 sm:grid-cols-3">
               {suggestions.map((suggestion) => (
@@ -167,13 +163,11 @@ export function ChatEmptyState({
           <div className="mt-7 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-ink-4">
             <span className="inline-flex items-center gap-1.5">
               <HardDrive className="h-3.5 w-3.5 text-positive" strokeWidth={1.8} />
-              Historial guardado solo en este equipo
+              {t('chat.historyLocal')}
             </span>
             <span className="hidden h-3 w-px bg-line sm:block" aria-hidden="true" />
             <span>
-              {isGroup
-                ? 'Los bots del grupo ven lo que dicen los demás y pueden pedirse tareas entre ellos'
-                : 'Las respuestas usan tus proveedores BYOK con router automático (o modo simulado sin claves)'}
+              {isGroup ? t('chat.groupFooter') : t('chat.singleFooter')}
             </span>
           </div>
         </div>

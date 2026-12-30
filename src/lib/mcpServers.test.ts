@@ -62,3 +62,29 @@ describe('mcpServers · parsers de configuración', () => {
     expect(wire).not.toMatch(/[^a-zA-Z0-9_-]/);
   });
 });
+
+describe('mcpServers · marketplace', () => {
+  it('incluye servidores listos para añadir con permisos y búsqueda', async () => {
+    const {
+      buildPresetInstallInput,
+      presetPermissions,
+      presetSupportsOneClick,
+      searchMcpPresets,
+      getMcpPreset,
+    } = await import('./mcpServers');
+    const playwright = getMcpPreset('playwright');
+    expect(buildPresetInstallInput(playwright)).toMatchObject({
+      presetId: 'playwright',
+      transport: 'stdio',
+      command: 'npx',
+      approvalPolicy: 'writes',
+    });
+    expect(presetSupportsOneClick(getMcpPreset('github'))).toBe(false);
+    expect(buildPresetInstallInput(getMcpPreset('github'))).toBeNull();
+    expect(presetPermissions(playwright)).toContain('Escritura con aprobación');
+    expect(searchMcpPresets({ query: 'capturas' }).map((p) => p.id)).toContain('playwright');
+    expect(searchMcpPresets({ category: 'Mensajería' }).every((p) => p.category === 'Mensajería')).toBe(true);
+    expect(searchMcpPresets().some((p) => p.id === 'custom')).toBe(false);
+    expect(searchMcpPresets({ query: 'zzzz-no-existe' })).toHaveLength(0);
+  });
+});

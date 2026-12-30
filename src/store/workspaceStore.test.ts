@@ -848,4 +848,44 @@ describe('workspaceStore', () => {
     expect(conversation.messages[1].status).toBe('cancelled');
     resetActiveRunsForTests();
   });
+
+  it('persiste idioma, onboarding, conectores y autonomía de bots', () => {
+    const userId = 'user_prefs';
+    useWorkspaceStore.getState().ensureWorkspace(userId);
+    const workspace = useWorkspaceStore.getState().workspaces[userId];
+    expect(workspace.onboardingCompleted).toBe(false);
+    const agentId = workspace.agents[0].id;
+
+    useWorkspaceStore.getState().setLanguage(userId, 'en');
+    useWorkspaceStore.getState().setOnboardingCompleted(userId, true);
+    useWorkspaceStore.getState().updateAgent(userId, agentId, {
+      name: workspace.agents[0].name,
+      description: workspace.agents[0].description,
+      systemPrompt: workspace.agents[0].systemPrompt,
+      color: workspace.agents[0].color,
+      autonomy: 'autonomous',
+    });
+    const connectorId = useWorkspaceStore.getState().saveConnector(userId, {
+      kind: 'slack',
+      label: 'Alertas',
+      webhookUrl: 'https://hooks.slack.com/services/T/B/X',
+      notifyApprovals: true,
+    });
+    expect(connectorId).toBeTruthy();
+    expect(
+      useWorkspaceStore.getState().saveConnector(userId, {
+        kind: 'slack',
+        label: 'Malo',
+        webhookUrl: 'http://inseguro.example',
+      }),
+    ).toBeNull();
+
+    const next = useWorkspaceStore.getState().workspaces[userId];
+    expect(next.language).toBe('en');
+    expect(next.onboardingCompleted).toBe(true);
+    expect(next.agents.find((agent) => agent.id === agentId)?.autonomy).toBe('autonomous');
+    expect(next.connectors?.[0]).toMatchObject({ label: 'Alertas', notifyApprovals: true });
+    useWorkspaceStore.getState().deleteConnector(userId, connectorId!);
+    expect(useWorkspaceStore.getState().workspaces[userId].connectors).toHaveLength(0);
+  });
 });

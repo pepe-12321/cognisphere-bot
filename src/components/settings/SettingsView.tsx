@@ -4,6 +4,7 @@ import {
   Download,
   Eye,
   FileCheck2,
+  Globe2,
   HardDrive,
   KeyRound,
   Lock,
@@ -28,6 +29,7 @@ import { formatDate, formatDateTime } from '../../lib/utils';
 import { invokeTauri, isTauri } from '../../lib/tauri';
 import { useAuth } from '../../providers/auth/AuthProvider';
 import { useWorkspace } from '../../providers/workspace/WorkspaceProvider';
+import { useI18n } from '../../lib/useI18n';
 import { useToast } from '../ui/Toast';
 import { BotAvatar } from '../bots/BotAvatar';
 import { BotAvatarGallery } from '../bots/BotAvatarGallery';
@@ -48,6 +50,10 @@ import { McpSettings } from './McpSettings';
 import { OpenCodeSettings } from './OpenCodeSettings';
 import { RoutinesSettings } from './RoutinesSettings';
 import { SkillsSettings } from './SkillsSettings';
+import { AgentLabSettings } from './AgentLabSettings';
+import { ConnectorsSettings } from './ConnectorsSettings';
+import { LocalModelsSettings } from './LocalModelsSettings';
+import { TeamWorkspaceSettings } from './TeamWorkspaceSettings';
 
 interface SettingsViewProps {
   onBack: () => void;
@@ -81,7 +87,8 @@ function SectionHeading({
 
 export function SettingsView({ onBack, onOpenSidebar }: SettingsViewProps) {
   const { profile, user, updateProfile, signOut } = useAuth();
-  const { workspace, currentAgent, silentTools, actions } = useWorkspace();
+  const { workspace, currentAgent, silentTools, language, actions } = useWorkspace();
+  const { t } = useI18n();
   const toast = useToast();
 
   const [fullName, setFullName] = useState(profile?.full_name ?? '');
@@ -277,7 +284,7 @@ export function SettingsView({ onBack, onOpenSidebar }: SettingsViewProps) {
         <div className="pointer-events-none absolute left-1/2 flex max-w-[58%] -translate-x-1/2 items-center gap-2">
           <BotAvatar variant={currentAgent?.avatar ?? 'azul-blob'} size={22} animated={false} />
           <span className="truncate text-[12.5px] font-medium text-ink-2">
-            Ajustes <span className="text-ink-4">· Cognisphere Bot</span>
+            {t('settings.title')} <span className="text-ink-4">· Cognisphere Bot</span>
           </span>
           <span className="hidden rounded border border-line bg-panel px-1.5 py-px font-mono text-[8.5px] uppercase tracking-[0.12em] text-ink-4 sm:inline">
             Local
@@ -288,14 +295,14 @@ export function SettingsView({ onBack, onOpenSidebar }: SettingsViewProps) {
           onClick={onBack}
           className="ml-auto inline-flex h-8 items-center rounded-full border border-line-strong bg-panel px-3.5 text-[12px] font-medium text-ink transition-colors hover:bg-hover"
         >
-          Listo
+          {t('settings.back')}
         </button>
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-[820px] px-5 py-6 sm:px-7 sm:py-7">
           <div id="settings-top" className="mb-5 scroll-mt-4">
-            <h1 className="text-[21px] font-semibold tracking-[-0.02em] text-ink">Ajustes</h1>
+            <h1 className="text-[21px] font-semibold tracking-[-0.02em] text-ink">{t('settings.title')}</h1>
             <p className="mt-1 max-w-[560px] text-[12.5px] leading-relaxed text-ink-3">
               Configura tu entorno local-first, modelos, MCP y herramientas.
             </p>
@@ -379,6 +386,49 @@ export function SettingsView({ onBack, onOpenSidebar }: SettingsViewProps) {
                     </Button>
                   </div>
                 </div>
+              </div>
+            </section>
+
+            {/* Idioma e onboarding */}
+            <section className="overflow-hidden rounded-xl border border-line bg-panel" data-language-section>
+              <SectionHeading
+                icon={<Globe2 className="h-4 w-4" strokeWidth={1.8} />}
+                title={t('settings.language')}
+                description={t('settings.languageHint')}
+              />
+              <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
+                <div className="flex items-center gap-2">
+                  {(['es', 'en'] as const).map((code) => {
+                    const active = language === code;
+                    return (
+                      <button
+                        key={code}
+                        type="button"
+                        onClick={() => actions.setLanguage(code)}
+                        aria-pressed={active}
+                        className={
+                          active
+                            ? 'rounded-lg border border-accent/50 bg-accent-soft/50 px-3 py-1.5 text-[12px] font-medium text-ink'
+                            : 'rounded-lg border border-line bg-panel px-3 py-1.5 text-[12px] font-medium text-ink-3 transition-colors hover:bg-hover hover:text-ink'
+                        }
+                      >
+                        {code === 'es' ? 'Español' : 'English'}
+                      </button>
+                    );
+                  })}
+                </div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    actions.setOnboardingCompleted(false);
+                    onBack();
+                    toast.info('Onboarding reiniciado.');
+                  }}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  {t('onboarding.replay')}
+                </Button>
               </div>
             </section>
 
@@ -615,6 +665,11 @@ export function SettingsView({ onBack, onOpenSidebar }: SettingsViewProps) {
               {user ? <ByokSettings userId={user.id} secretBackend={securityInfo?.secretBackend ?? null} /> : null}
             </div>
 
+            {/* Modelos locales (Ollama / LM Studio) */}
+            <div id="settings-local-models" className="scroll-mt-4">
+              {user ? <LocalModelsSettings userId={user.id} /> : null}
+            </div>
+
             {/* MCP local + servidores externos */}
             <div id="settings-mcp" className="scroll-mt-4">
               {user ? <McpSettings userId={user.id} /> : null}
@@ -633,6 +688,21 @@ export function SettingsView({ onBack, onOpenSidebar }: SettingsViewProps) {
             {/* Rutinas locales programadas */}
             <div id="settings-routines" className="scroll-mt-4">
               <RoutinesSettings />
+            </div>
+
+            {/* Agent Lab: evaluación y replay local */}
+            <div id="settings-agent-lab" className="scroll-mt-4">
+              {user ? <AgentLabSettings userId={user.id} /> : null}
+            </div>
+
+            {/* Conectores de notificaciones */}
+            <div id="settings-connectors" className="scroll-mt-4">
+              <ConnectorsSettings />
+            </div>
+
+            {/* Espacios de equipo cifrados */}
+            <div id="settings-team" className="scroll-mt-4">
+              <TeamWorkspaceSettings />
             </div>
 
             {/* Seguridad y sesión */}

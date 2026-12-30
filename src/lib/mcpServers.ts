@@ -93,6 +93,12 @@ export interface McpServerPreset {
   secret?: McpSecretSpec;
   secretLabel?: string;
   secretOptional?: boolean;
+  /** Etiquetas para búsqueda y filtrado en el marketplace. */
+  tags?: string[];
+  /** Enlace a la documentación o repositorio oficial del servidor. */
+  sourceUrl?: string;
+  /** Destacado en el marketplace. */
+  featured?: boolean;
   /** Variables/credenciales que necesitará el preset cuando esté disponible. */
   plannedFields?: string[];
 }
@@ -108,6 +114,9 @@ export const MCP_PRESETS: readonly McpServerPreset[] = [
     command: 'npx',
     args: ['-y', '@playwright/mcp@latest', '--headless'],
     approvalPolicy: 'writes',
+    tags: ['navegador', 'web', 'capturas', 'e2e'],
+    sourceUrl: 'https://github.com/microsoft/playwright-mcp',
+    featured: true,
   },
   {
     id: 'github',
@@ -118,6 +127,9 @@ export const MCP_PRESETS: readonly McpServerPreset[] = [
     transport: 'http',
     url: 'https://api.githubcopilot.com/mcp/',
     approvalPolicy: 'writes',
+    tags: ['repos', 'pull requests', 'issues', 'git'],
+    sourceUrl: 'https://github.com/github/github-mcp-server',
+    featured: true,
     secret: { kind: 'header', name: 'Authorization', prefix: 'Bearer ' },
     secretLabel: 'GitHub Personal Access Token',
   },
@@ -130,6 +142,8 @@ export const MCP_PRESETS: readonly McpServerPreset[] = [
     transport: 'http',
     url: 'https://api.githubcopilot.com/mcp/',
     approvalPolicy: 'writes',
+    tags: ['issues', 'incidencias', 'git'],
+    sourceUrl: 'https://github.com/github/github-mcp-server',
     secret: { kind: 'header', name: 'Authorization', prefix: 'Bearer ' },
     secretLabel: 'GitHub Personal Access Token (issues)',
   },
@@ -142,6 +156,9 @@ export const MCP_PRESETS: readonly McpServerPreset[] = [
     transport: 'http',
     url: 'https://mcp.context7.com/mcp',
     approvalPolicy: 'writes',
+    tags: ['documentación', 'docs', 'librerías'],
+    sourceUrl: 'https://github.com/upstash/context7',
+    featured: true,
     secret: { kind: 'header', name: 'Authorization', prefix: 'Bearer ' },
     secretLabel: 'Context7 API key',
     secretOptional: true,
@@ -156,6 +173,9 @@ export const MCP_PRESETS: readonly McpServerPreset[] = [
     command: 'uvx',
     args: ['mcp-server-fetch'],
     approvalPolicy: 'writes',
+    tags: ['web', 'scraping', 'url', 'lectura'],
+    sourceUrl: 'https://github.com/modelcontextprotocol/servers/tree/main/src/fetch',
+    featured: true,
   },
   {
     id: 'brave-search',
@@ -167,6 +187,9 @@ export const MCP_PRESETS: readonly McpServerPreset[] = [
     command: 'npx',
     args: ['-y', '@modelcontextprotocol/server-brave-search'],
     approvalPolicy: 'writes',
+    tags: ['búsqueda', 'web', 'noticias'],
+    sourceUrl: 'https://github.com/modelcontextprotocol/servers/tree/main/src/brave-search',
+    featured: true,
     secret: { kind: 'env', name: 'BRAVE_API_KEY' },
     secretLabel: 'Brave Search API Key',
   },
@@ -180,6 +203,9 @@ export const MCP_PRESETS: readonly McpServerPreset[] = [
     command: 'npx',
     args: ['-y', '@modelcontextprotocol/server-memory'],
     approvalPolicy: 'writes',
+    tags: ['memoria', 'grafo', 'conocimiento'],
+    sourceUrl: 'https://github.com/modelcontextprotocol/servers/tree/main/src/memory',
+    featured: true,
   },
   {
     id: 'sequential-thinking',
@@ -191,6 +217,9 @@ export const MCP_PRESETS: readonly McpServerPreset[] = [
     command: 'npx',
     args: ['-y', '@modelcontextprotocol/server-sequential-thinking'],
     approvalPolicy: 'never',
+    tags: ['razonamiento', 'planificación', 'pasos'],
+    sourceUrl: 'https://github.com/modelcontextprotocol/servers/tree/main/src/sequentialthinking',
+    featured: true,
   },
   {
     id: 'postgres',
@@ -294,6 +323,102 @@ export const MCP_PRESETS: readonly McpServerPreset[] = [
     plannedFields: ['COMPUTER_USE_MCP_URL', 'Token opcional'],
   },
   {
+    id: 'everything',
+    name: 'Everything MCP (demo)',
+    description:
+      'Servidor oficial de demostración de MCP: echo, sumas, tiempo, muestreo y recursos de ejemplo. Ideal para probar el marketplace y las herramientas externas en segundos.',
+    category: 'Razonamiento y memoria',
+    transport: 'stdio',
+    command: 'npx',
+    args: ['-y', '@modelcontextprotocol/server-everything'],
+    approvalPolicy: 'never',
+    tags: ['demo', 'pruebas', 'oficial'],
+    sourceUrl: 'https://github.com/modelcontextprotocol/servers/tree/main/src/everything',
+  },
+  {
+    id: 'time',
+    name: 'Time MCP',
+    description:
+      'Conversión de zonas horarias y hora actual para que los agentes planifiquen rutinas y recordatorios con contexto temporal.',
+    category: 'Razonamiento y memoria',
+    transport: 'stdio',
+    command: 'uvx',
+    args: ['mcp-server-time'],
+    approvalPolicy: 'never',
+    tags: ['hora', 'zonas horarias', 'utilidad'],
+    sourceUrl: 'https://github.com/modelcontextprotocol/servers/tree/main/src/time',
+  },
+  {
+    id: 'stripe',
+    name: 'Stripe MCP',
+    description:
+      'Servidor remoto oficial de Stripe: consulta clientes, pagos, suscripciones y facturas. Requiere una clave restringida (restricted key) con permisos mínimos.',
+    category: 'Búsqueda y datos',
+    transport: 'http',
+    url: 'https://mcp.stripe.com',
+    approvalPolicy: 'always',
+    secret: { kind: 'header', name: 'Authorization', prefix: 'Bearer ' },
+    secretLabel: 'Stripe restricted API key',
+    tags: ['pagos', 'facturación', 'finance'],
+    sourceUrl: 'https://docs.stripe.com/mcp',
+  },
+  {
+    id: 'huggingface',
+    name: 'Hugging Face MCP',
+    description:
+      'Busca modelos, datasets y Spaces de Hugging Face desde el chat. Requiere un token de lectura de Hugging Face.',
+    category: 'Búsqueda y datos',
+    transport: 'http',
+    url: 'https://huggingface.co/mcp',
+    approvalPolicy: 'writes',
+    secret: { kind: 'header', name: 'Authorization', prefix: 'Bearer ' },
+    secretLabel: 'Hugging Face access token',
+    tags: ['modelos', 'datasets', 'ia'],
+    sourceUrl: 'https://huggingface.co/docs/hub/en/hf-mcp-server',
+  },
+  {
+    id: 'supabase',
+    name: 'Supabase MCP',
+    description:
+      'Gestiona proyectos, tablas y SQL de Supabase mediante su servidor MCP remoto. Próximamente con conexión OAuth guiada dentro de la app.',
+    category: 'Búsqueda y datos',
+    status: 'coming_soon',
+    transport: 'http',
+    url: 'https://mcp.supabase.com/mcp',
+    approvalPolicy: 'always',
+    tags: ['base de datos', 'sql', 'backend'],
+    sourceUrl: 'https://supabase.com/docs/guides/getting-started/mcp',
+    plannedFields: ['OAuth de Supabase'],
+  },
+  {
+    id: 'sentry',
+    name: 'Sentry MCP',
+    description:
+      'Investiga errores, issues y trazas de Sentry directamente desde el agente. Próximamente con OAuth nativo.',
+    category: 'Productividad y código',
+    status: 'coming_soon',
+    transport: 'http',
+    url: 'https://mcp.sentry.dev/mcp',
+    approvalPolicy: 'writes',
+    tags: ['errores', 'observabilidad', 'monitorización'],
+    sourceUrl: 'https://docs.sentry.io/product/sentry-mcp/',
+    plannedFields: ['OAuth de Sentry'],
+  },
+  {
+    id: 'mongodb',
+    name: 'MongoDB MCP',
+    description:
+      'Consulta colecciones y esquemas de MongoDB. Próximamente con cadena de conexión guiada y modo solo lectura.',
+    category: 'Búsqueda y datos',
+    status: 'coming_soon',
+    transport: 'stdio',
+    command: 'npx',
+    args: ['-y', 'mongodb-mcp-server'],
+    approvalPolicy: 'writes',
+    tags: ['base de datos', 'nosql'],
+    plannedFields: ['MONGODB_URI'],
+  },
+  {
     id: 'custom',
     name: 'Servidor MCP personalizado',
     description:
@@ -330,6 +455,85 @@ export const APPROVAL_POLICY_LABELS: Record<McpApprovalPolicy, string> = {
   always: 'Pedir aprobación siempre',
   never: 'Autoaprobar todo',
 };
+
+
+export interface McpMarketplaceQuery {
+  query?: string;
+  category?: McpPresetCategory | 'Todas';
+  installedPresetIds?: string[];
+}
+
+export function presetPermissions(preset: McpServerPreset): string[] {
+  if (preset.status === 'coming_soon') return ['Disponible próximamente'];
+  const permissions: string[] = [];
+  if (preset.approvalPolicy === 'always') permissions.push('Pide aprobación siempre');
+  else if (preset.approvalPolicy === 'writes') {
+    permissions.push('Lectura automática');
+    permissions.push('Escritura con aprobación');
+  } else permissions.push('Autoaprobado');
+  if (preset.secret && !preset.secretOptional) permissions.push('Requiere secreto en keychain');
+  else if (preset.secretOptional) permissions.push('Secreto opcional');
+  if (preset.transport === 'http') permissions.push('Conexión HTTPS');
+  else permissions.push('Proceso local (stdio)');
+  return permissions;
+}
+
+/** Indica si el preset se puede añadir con un solo clic sin pedir secretos. */
+export function presetSupportsOneClick(preset: McpServerPreset): boolean {
+  const status = getMcpPresetStatus(preset);
+  if (status === 'coming_soon') return false;
+  if (status === 'requires_key') return false;
+  return preset.transport === 'stdio' ? Boolean(preset.command) : Boolean(preset.url);
+}
+
+/** Construye el payload de instalación directa para un preset sin secretos. */
+export function buildPresetInstallInput(preset: McpServerPreset): McpServerInput | null {
+  if (!presetSupportsOneClick(preset) || preset.id === 'custom') return null;
+  return {
+    presetId: preset.id,
+    name: preset.name,
+    transport: preset.transport,
+    command: preset.transport === 'stdio' ? preset.command : undefined,
+    args: preset.transport === 'stdio' ? [...(preset.args ?? [])] : [],
+    url: preset.transport === 'http' ? preset.url : undefined,
+    approvalPolicy: preset.approvalPolicy,
+    enabled: true,
+  };
+}
+
+/** Busca y filtra presets del marketplace (excluye «custom»). */
+export function searchMcpPresets(input: McpMarketplaceQuery = {}): McpServerPreset[] {
+  const query = (input.query ?? '').trim().toLocaleLowerCase('es');
+  const category = input.category ?? 'Todas';
+  return MCP_PRESETS.filter((preset) => preset.id !== 'custom')
+    .filter((preset) => category === 'Todas' || preset.category === category)
+    .filter((preset) => {
+      if (!query) return true;
+      const haystack = [
+        preset.name,
+        preset.description,
+        preset.category,
+        ...(preset.tags ?? []),
+        ...(preset.plannedFields ?? []),
+      ]
+        .join(' ')
+        .toLocaleLowerCase('es');
+      return query.split(/\s+/).every((token) => haystack.includes(token));
+    })
+    .sort((a, b) => {
+      const featured = Number(Boolean(b.featured)) - Number(Boolean(a.featured));
+      if (featured !== 0) return featured;
+      const aInstalled = input.installedPresetIds?.includes(a.id) ? 1 : 0;
+      const bInstalled = input.installedPresetIds?.includes(b.id) ? 1 : 0;
+      return aInstalled - bInstalled;
+    });
+}
+
+export function mcpPresetTags(presets: readonly McpServerPreset[]): string[] {
+  const tags = new Set<string>();
+  for (const preset of presets) for (const tag of preset.tags ?? []) tags.add(tag);
+  return Array.from(tags).slice(0, 12);
+}
 
 export function getMcpPreset(id: string | undefined): McpServerPreset {
   return MCP_PRESETS.find((preset) => preset.id === id) ?? MCP_PRESETS[MCP_PRESETS.length - 1];

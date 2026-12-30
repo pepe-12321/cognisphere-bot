@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { ArrowUp, Mic, Plus, Reply, Square, X } from 'lucide-react';
 import { LIMITS } from '../../lib/constants';
+import { useI18n } from '../../lib/useI18n';
 import { cn } from '../../lib/utils';
 
 interface SpeechRecognitionLike {
@@ -29,14 +30,14 @@ function getSpeechRecognition(): (new () => SpeechRecognitionLike) | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-function speechErrorMessage(error?: string): string {
+function speechErrorMessage(error: string | undefined, t: (key: string) => string): string {
   if (error === 'not-allowed' || error === 'service-not-allowed') {
-    return 'Permiso de micrófono denegado. Actívalo en los ajustes del sistema o del navegador.';
+    return t('chat.dictationDenied');
   }
-  if (error === 'no-speech') return 'No se detectó voz. Inténtalo de nuevo.';
-  if (error === 'audio-capture') return 'No se encontró un micrófono disponible.';
-  if (error === 'network') return 'El servicio de dictado no tiene conexión.';
-  return 'No se pudo iniciar el dictado por voz.';
+  if (error === 'no-speech') return t('chat.noSpeech');
+  if (error === 'audio-capture') return t('chat.noMic');
+  if (error === 'network') return t('chat.dictationNetwork');
+  return t('chat.dictationError');
 }
 
 interface ComposerProps {
@@ -70,6 +71,7 @@ export function Composer({
   focusSignal = 0,
   onOpenProject,
 }: ComposerProps) {
+  const { language, t } = useI18n();
   const [listening, setListening] = useState(false);
   const [speechError, setSpeechError] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
@@ -92,15 +94,13 @@ export function Composer({
     }
     const Ctor = getSpeechRecognition();
     if (!Ctor) {
-      setSpeechError('El dictado por voz no está disponible en este entorno.');
+      setSpeechError(t('chat.dictationUnavailable'));
       return;
     }
     setSpeechError(null);
     try {
       const recognition = new Ctor();
-      recognition.lang = (navigator.language || 'es-ES').toLowerCase().startsWith('es')
-        ? 'es-ES'
-        : 'en-US';
+      recognition.lang = language === 'en' ? 'en-US' : 'es-ES';
       recognition.interimResults = true;
       recognition.continuous = false;
       const base = valueRef.current;
@@ -121,14 +121,14 @@ export function Composer({
       };
       recognition.onerror = (event) => {
         setListening(false);
-        setSpeechError(speechErrorMessage(event.error));
+        setSpeechError(speechErrorMessage(event.error, t));
       };
       recognition.onend = () => setListening(false);
       recognitionRef.current = recognition;
       recognition.start();
     } catch {
       setListening(false);
-      setSpeechError('No se pudo iniciar el dictado por voz.');
+      setSpeechError(t('chat.dictationError'));
     }
   };
 
@@ -190,7 +190,7 @@ export function Composer({
         {listening ? (
           <div className="mb-2 flex items-center gap-2 rounded-xl border border-[#5a2f2f] bg-danger-soft/50 px-3 py-1.5 text-[11px] text-danger-strong">
             <span className="h-2 w-2 animate-pulse rounded-full bg-danger" />
-            Escuchando… habla ahora. Pulsa el micrófono para terminar.
+            {t('chat.listeningHint')}
           </div>
         ) : null}
         {speechError ? (
@@ -225,14 +225,14 @@ export function Composer({
             rows={1}
             placeholder={
               listening
-                ? 'Escuchando…'
+                ? t('chat.listening')
                 : disabled
-                  ? 'Crea o selecciona un agente para escribir…'
+                  ? t('chat.createAgentPrompt')
                   : groupMode
-                    ? `Mensaje para ${agentName}… (@Nombre o @everyone para mencionar)`
-                    : `Mensaje para ${agentName}…`
+                    ? `${t('chat.placeholder')} ${agentName}… (@Nombre / @everyone)`
+                    : `${t('chat.placeholder')} ${agentName}…`
             }
-            aria-label={`Mensaje para ${agentName}`}
+            aria-label={`${t('chat.placeholder')} ${agentName}`}
             maxLength={LIMITS.message}
             className="block max-h-[200px] min-h-[24px] w-full flex-1 resize-none overflow-y-auto bg-transparent px-2 py-2 text-[14px] leading-[1.55] tracking-normal text-ink outline-none placeholder:text-ink-4 disabled:cursor-not-allowed disabled:opacity-50"
           />
@@ -241,14 +241,14 @@ export function Composer({
             type="button"
             onClick={toggleDictation}
             disabled={disabled || isStreaming || !hasSpeechRecognition}
-            aria-label={listening ? 'Detener dictado por voz' : 'Dictado por voz'}
+            aria-label={listening ? t('chat.stop') : t('chat.dictation')}
             aria-pressed={listening}
             title={
               hasSpeechRecognition
                 ? listening
-                  ? 'Detener dictado'
-                  : 'Dictar mensaje por voz'
-                : 'Dictado por voz no disponible en este entorno'
+                  ? t('chat.stop')
+                  : t('chat.dictation')
+                : t('chat.dictationUnavailable')
             }
             className={cn(
               'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-35',
@@ -264,8 +264,8 @@ export function Composer({
             <button
               type="button"
               onClick={onStop}
-              aria-label="Detener respuesta"
-              title="Detener respuesta"
+              aria-label={t('chat.stopResponse')}
+              title={t('chat.stopResponse')}
               className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line-strong bg-raised text-ink-2 transition-colors hover:bg-hover hover:text-ink"
             >
               <Square className="h-3 w-3 fill-current" />
@@ -275,8 +275,8 @@ export function Composer({
               type="button"
               onClick={submit}
               disabled={!canSend}
-              aria-label="Enviar mensaje"
-              title="Enviar mensaje"
+              aria-label={t('chat.sendMessage')}
+              title={t('chat.sendMessage')}
               className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-[#151515] transition-[background-color,opacity,transform] duration-150 hover:bg-white active:scale-95 disabled:cursor-not-allowed disabled:bg-[#303030] disabled:text-ink-4 disabled:opacity-80"
             >
               <ArrowUp className="h-4 w-4" strokeWidth={2.2} />
@@ -285,8 +285,7 @@ export function Composer({
         </div>
 
         <p className="mt-2 text-center text-[10px] leading-relaxed text-ink-4">
-          Cognisphere Bot puede equivocarse. Respuestas con tus proveedores BYOK (modo simulado si
-          no hay claves); tus chats se guardan solo en este dispositivo.
+          {t('chat.footer')}
         </p>
       </div>
     </div>

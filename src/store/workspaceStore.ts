@@ -5,6 +5,8 @@ import type {
   AgentDraft,
   AgentMemory,
   ChatRequest,
+  ConnectorConfig,
+  ConnectorDraft,
   Conversation,
   GroupDraft,
   GroupMessageResult,
@@ -23,6 +25,9 @@ import type {
 } from '../types';
 import { LIMITS, STORAGE_KEY } from '../lib/constants';
 import { getWorkspaceStorage } from '../lib/localStore';
+import { normalizeAutonomy } from '../lib/autonomy';
+import { MAX_CONNECTORS, normalizeConnector, notifyConnectors } from '../lib/connectors';
+import { normalizeLanguage } from '../lib/i18n';
 import { createEmptyWorkspace, createStarterWorkspace } from '../lib/seed';
 import {
   isBotAvatarVariantId,
@@ -96,6 +101,10 @@ export interface WorkspaceState {
   setOpenCodeModel: (userId: string, model: string) => void;
   setFastMode: (userId: string, enabled: boolean) => void;
   setSilentTools: (userId: string, enabled: boolean) => void;
+  setLanguage: (userId: string, language: 'es' | 'en') => void;
+  setOnboardingCompleted: (userId: string, completed: boolean) => void;
+  saveConnector: (userId: string, draft: ConnectorDraft) => string | null;
+  deleteConnector: (userId: string, connectorId: string) => void;
   restoreWorkspace: (userId: string, workspace: unknown) => boolean;
   startNewChat: (userId: string) => void;
   selectConversation: (userId: string, agentId: string, conversationId: string) => void;
@@ -515,6 +524,11 @@ async function runTurn(
               ...message,
               toolCalls: upsertToolCall(message.toolCalls, call),
             }));
+            void notifyConnectors(
+              get().workspaces[userId]?.connectors,
+              'approval',
+              `Cognisphere · ${agent.name}: aprobación pendiente — ${call.title}${call.target ? ` (${call.target})` : ''}. Abre la app para revisar y decidir.`,
+            );
 
             return new Promise<ToolDecisionResponse>((resolve) => {
               const settle = (result: ToolDecisionResult) => {
@@ -617,6 +631,11 @@ async function runTurn(
         status: 'done',
         toolCalls: expireOpenToolCalls(message.toolCalls),
       }));
+      void notifyConnectors(
+        get().workspaces[userId]?.connectors,
+        'done',
+        `Cognisphere · ${agent.name} terminó su respuesta.`,
+      );
     }
   } catch (error) {
     const aborted = controller.signal.aborted || isAbortError(error);
@@ -1222,6 +1241,10 @@ function normalizeAgent(raw: Agent, index = 0): Agent {
     hidden: kind !== 'group' && raw.hidden === true,
     silentTools:
       kind !== 'group' && typeof raw.silentTools === 'boolean' ? raw.silentTools : undefined,
+    autonomy:
+      kind !== 'group' && raw.autonomy !== undefined
+        ? normalizeAutonomy(raw.autonomy)
+        : undefined,
     createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date().toISOString(),
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
   };
@@ -1410,6 +1433,14 @@ function sanitizeWorkspaces(input: unknown): Record<string, UserWorkspace> {
           : undefined,
       fastMode: raw.fastMode !== false,
       silentTools: raw.silentTools === true,
+      language: normalizeLanguage(raw.language),
+      onboardingCompleted: raw.onboardingCompleted !== false,
+      connectors: Array.isArray(raw.connectors)
+        ? (raw.connectors
+            .map((item) => normalizeConnector(item))
+            .filter((item): item is ConnectorConfig => item !== null)
+            .slice(0, MAX_CONNECTORS))
+        : [],
       skills: normalizeSkills(raw.skills),
       routines: normalizeRoutines(
         raw.routines,
@@ -1477,6 +1508,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
           kind: 'bot',
           skillIds,
           ...(draft.silentTools !== undefined ? { silentTools: draft.silentTools } : {}),
+          ...(draft.autonomy !== undefined ? { autonomy: normalizeAutonomy(draft.autonomy) } : {}),
           pinned: false,
           hidden: false,
           createdAt: now,
@@ -1555,6 +1587,10 @@ export const useWorkspaceStore = create<WorkspaceState>()(
                             }
                           : {}),
                         silentTools: draft.silentTools,
+                        autonomy:
+                          draft.autonomy !== undefined
+                            ? normalizeAutonomy(draft.autonomy)
+                            : undefined,
                         updatedAt: now,
                       }
                     : agent,
@@ -1596,6 +1632,7 @@ export const useWorkspaceStore = create<WorkspaceState>()(
           // La copia hereda permisos de habilidades, no memoria aprendida ni historial.
           skillIds: source.skillIds ? [...source.skillIds] : undefined,
           ...(source.silentTools !== undefined ? { silentTools: source.silentTools } : {}),
+          ...(source.autonomy !== undefined ? { autonomy: source.autonomy } : {}),
           memories: [],
           pinned: false,
           hidden: false,
@@ -2112,6 +2149,11 @@ export const useWorkspaceStore = create<WorkspaceState>()(
           `Rutina «${routine.name}»: ${routine.prompt}`,
         );
         if (!started) return false;
+        void notifyConnectors(
+          workspace.connectors,
+          'routine',
+          `Cognisphere · rutina «${routine.name}» ejecutada con ${agent.name}.`,
+        );
         const now = new Date().toISOString();
         set((state) => {
           const current = state.workspaces[userId];
@@ -2302,6 +2344,90 @@ export const useWorkspaceStore = create<WorkspaceState>()(
             workspaces: {
               ...state.workspaces,
               [userId]: { ...workspace, silentTools: enabled },
+            },
+          };
+        });
+      },
+
+      setLanguage: (userId, language) => {
+        set((state) => {
+          const workspace = state.workspaces[userId];
+          if (!workspace) return {};
+          return {
+            workspaces: {
+              ...state.workspaces,
+              [userId]: { ...workspace, language: normalizeLanguage(language) },
+            },
+          };
+        });
+      },
+
+      setOnboardingCompleted: (userId, completed) => {
+        set((state) => {
+          const workspace = state.workspaces[userId];
+          if (!workspace) return {};
+          return {
+            workspaces: {
+              ...state.workspaces,
+              [userId]: { ...workspace, onboardingCompleted: completed },
+            },
+          };
+        });
+      },
+
+      saveConnector: (userId, draft) => {
+        const workspace = get().workspaces[userId];
+        if (!workspace) return null;
+        const existing = draft.id
+          ? (workspace.connectors ?? []).find((item) => item.id === draft.id)
+          : undefined;
+        if (!existing && (workspace.connectors ?? []).length >= MAX_CONNECTORS) return null;
+        const merged = {
+          ...existing,
+          ...draft,
+          kind: draft.kind,
+          label: draft.label,
+          webhookUrl: draft.webhookUrl !== undefined ? draft.webhookUrl : existing?.webhookUrl,
+          botToken: draft.botToken !== undefined ? draft.botToken : existing?.botToken,
+          chatId: draft.chatId !== undefined ? draft.chatId : existing?.chatId,
+          enabled: draft.enabled ?? existing?.enabled ?? true,
+          notifyApprovals: draft.notifyApprovals ?? existing?.notifyApprovals ?? true,
+          notifyRoutines: draft.notifyRoutines ?? existing?.notifyRoutines ?? true,
+          notifyDone: draft.notifyDone ?? existing?.notifyDone ?? false,
+        };
+        const normalized = normalizeConnector({
+          ...merged,
+          id: existing?.id ?? undefined,
+        });
+        if (!normalized) return null;
+        set((state) => {
+          const current = state.workspaces[userId];
+          if (!current) return {};
+          const list = current.connectors ?? [];
+          const next = existing
+            ? list.map((item) => (item.id === existing.id ? { ...normalized, id: existing.id } : item))
+            : [...list, normalized];
+          return {
+            workspaces: {
+              ...state.workspaces,
+              [userId]: { ...current, connectors: next },
+            },
+          };
+        });
+        return normalized.id;
+      },
+
+      deleteConnector: (userId, connectorId) => {
+        set((state) => {
+          const workspace = state.workspaces[userId];
+          if (!workspace) return {};
+          return {
+            workspaces: {
+              ...state.workspaces,
+              [userId]: {
+                ...workspace,
+                connectors: (workspace.connectors ?? []).filter((item) => item.id !== connectorId),
+              },
             },
           };
         });

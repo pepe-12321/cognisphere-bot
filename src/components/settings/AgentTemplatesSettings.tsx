@@ -9,7 +9,9 @@ import {
   buildWorkspaceBundle,
   downloadWorkspaceBundle,
   parseWorkspaceBundle,
+  type WorkspaceBundle,
 } from '../../lib/workspaceBundle';
+import { TEAM_PACKS } from '../../lib/teamPacks';
 import { copyToClipboard } from '../../lib/utils';
 import { useWorkspace } from '../../providers/workspace/WorkspaceProvider';
 import { Button } from '../ui/Button';
@@ -18,7 +20,7 @@ import { useToast } from '../ui/Toast';
 
 export function AgentTemplatesSettings() {
   const toast = useToast();
-  const { currentAgent, agents, skills, actions } = useWorkspace();
+  const { currentAgent, agents, skills, routines, actions } = useWorkspace();
   const [pasteText, setPasteText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -27,77 +29,116 @@ export function AgentTemplatesSettings() {
   const activeBot = currentAgent && currentAgent.kind !== 'group' ? currentAgent : null;
 
   const handleExportBundle = () => {
-    const bundle = buildWorkspaceBundle(agents, skills);
-    if (bundle.bots.length === 0 && bundle.skills.length === 0) {
-      toast.error('No hay bots ni habilidades para exportar.');
+    const bundle = buildWorkspaceBundle(agents, skills, routines);
+    if (bundle.bots.length === 0 && bundle.skills.length === 0 && (bundle.routines?.length ?? 0) === 0) {
+      toast.error('No hay bots, habilidades ni rutinas para exportar.');
       return;
     }
     downloadWorkspaceBundle(bundle);
     toast.success(
-      `Biblioteca exportada: ${bundle.bots.length} ${bundle.bots.length === 1 ? 'bot' : 'bots'} y ${bundle.skills.length} ${bundle.skills.length === 1 ? 'habilidad' : 'habilidades'}.`,
+      `Biblioteca exportada: ${bundle.bots.length} ${bundle.bots.length === 1 ? 'bot' : 'bots'}, ${bundle.skills.length} ${bundle.skills.length === 1 ? 'habilidad' : 'habilidades'} y ${bundle.routines?.length ?? 0} ${(bundle.routines?.length ?? 0) === 1 ? 'rutina' : 'rutinas'}.`,
     );
+  };
+
+  const importBundleData = (bundle: WorkspaceBundle) => {
+    const knownSkills = new Map(
+      skills.map((skill) => [skill.name.toLocaleLowerCase('es'), skill.id]),
+    );
+    let createdSkills = 0;
+    for (const skill of bundle.skills) {
+      const key = skill.name.toLocaleLowerCase('es');
+      if (knownSkills.has(key)) continue;
+      const id = actions.createSkill({
+        name: skill.name,
+        description: skill.description,
+        instructions: skill.instructions,
+        toolNames: skill.toolNames,
+        enabled: skill.enabled,
+      });
+      if (id) {
+        knownSkills.set(key, id);
+        createdSkills += 1;
+      }
+    }
+    const taken = new Set(
+      agents
+        .filter((agent) => agent.kind !== 'group')
+        .map((agent) => agent.name.trim().toLocaleLowerCase('es')),
+    );
+    const botIdByName = new Map(
+      agents
+        .filter((agent) => agent.kind !== 'group')
+        .map((agent) => [agent.name.trim().toLocaleLowerCase('es'), agent.id] as const),
+    );
+    let createdBots = 0;
+    for (const bot of bundle.bots) {
+      let name = bot.name;
+      let counter = 1;
+      while (taken.has(name.toLocaleLowerCase('es'))) {
+        const suffix = counter === 1 ? ' (importado)' : ` (importado ${counter})`;
+        name = `${bot.name.slice(0, Math.max(2, 48 - suffix.length))}${suffix}`;
+        counter += 1;
+      }
+      const skillIds = bot.skillNames
+        .map((skillName) => knownSkills.get(skillName.toLocaleLowerCase('es')))
+        .filter((id): id is string => Boolean(id));
+      const created = actions.createAgent({
+        name,
+        description: bot.description,
+        systemPrompt: bot.systemPrompt,
+        color: bot.color,
+        avatar: bot.avatar,
+        skillIds,
+        silentTools: bot.silentTools,
+        autonomy: bot.autonomy ?? 'assisted',
+      });
+      if (created) {
+        taken.add(name.toLocaleLowerCase('es'));
+        botIdByName.set(name.toLocaleLowerCase('es'), created);
+        createdBots += 1;
+      }
+    }
+    let createdRoutines = 0;
+    for (const routine of bundle.routines ?? []) {
+      const agentId = botIdByName.get(routine.agentName.toLocaleLowerCase('es'));
+      if (!agentId) continue;
+      const created = actions.createRoutine({
+        name: routine.name,
+        agentId,
+        prompt: routine.prompt,
+        intervalMinutes: routine.intervalMinutes,
+        enabled: routine.enabled,
+      });
+      if (created) createdRoutines += 1;
+    }
+    return { createdBots, createdSkills, createdRoutines };
   };
 
   const handleImportBundle = (raw: string) => {
     setError(null);
     try {
       const bundle = parseWorkspaceBundle(raw);
-      const knownSkills = new Map(
-        skills.map((skill) => [skill.name.toLocaleLowerCase('es'), skill.id]),
-      );
-      let createdSkills = 0;
-      for (const skill of bundle.skills) {
-        const key = skill.name.toLocaleLowerCase('es');
-        if (knownSkills.has(key)) continue;
-        const id = actions.createSkill({
-          name: skill.name,
-          description: skill.description,
-          instructions: skill.instructions,
-          toolNames: skill.toolNames,
-          enabled: skill.enabled,
-        });
-        if (id) {
-          knownSkills.set(key, id);
-          createdSkills += 1;
-        }
-      }
-      const taken = new Set(
-        agents
-          .filter((agent) => agent.kind !== 'group')
-          .map((agent) => agent.name.trim().toLocaleLowerCase('es')),
-      );
-      let createdBots = 0;
-      for (const bot of bundle.bots) {
-        let name = bot.name;
-        let counter = 1;
-        while (taken.has(name.toLocaleLowerCase('es'))) {
-          const suffix = counter === 1 ? ' (importado)' : ` (importado ${counter})`;
-          name = `${bot.name.slice(0, Math.max(2, 48 - suffix.length))}${suffix}`;
-          counter += 1;
-        }
-        const skillIds = bot.skillNames
-          .map((skillName) => knownSkills.get(skillName.toLocaleLowerCase('es')))
-          .filter((id): id is string => Boolean(id));
-        const created = actions.createAgent({
-          name,
-          description: bot.description,
-          systemPrompt: bot.systemPrompt,
-          color: bot.color,
-          avatar: bot.avatar,
-          skillIds,
-          silentTools: bot.silentTools,
-        });
-        if (created) {
-          taken.add(name.toLocaleLowerCase('es'));
-          createdBots += 1;
-        }
-      }
+      const { createdBots, createdSkills, createdRoutines } = importBundleData(bundle);
       if (bundleInputRef.current) bundleInputRef.current.value = '';
       toast.success(
-        `Biblioteca importada: ${createdBots} ${createdBots === 1 ? 'bot nuevo' : 'bots nuevos'} y ${createdSkills} ${createdSkills === 1 ? 'habilidad nueva' : 'habilidades nuevas'}.`,
+        `Biblioteca importada: ${createdBots} ${createdBots === 1 ? 'bot nuevo' : 'bots nuevos'}, ${createdSkills} ${createdSkills === 1 ? 'habilidad nueva' : 'habilidades nuevas'} y ${createdRoutines} ${createdRoutines === 1 ? 'rutina nueva' : 'rutinas nuevas'}.`,
       );
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'No se pudo importar la biblioteca.');
+    }
+  };
+
+  const handleImportPack = (packId: string) => {
+    const pack = TEAM_PACKS.find((item) => item.meta.id === packId);
+    if (!pack) return;
+    setError(null);
+    try {
+      const { createdBots, createdSkills, createdRoutines } = importBundleData(pack);
+      toast.success(
+        `Pack «${pack.meta.name}» añadido: ${createdBots} bots, ${createdSkills} habilidades y ${createdRoutines} rutinas.`,
+      );
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'No se pudo importar el pack.');
     }
   };
 
@@ -319,6 +360,42 @@ export function AgentTemplatesSettings() {
           local. «Exportar biblioteca» genera un paquete con todos tus bots y habilidades (sin
           conversaciones, memoria ni credenciales) que puedes importar en otro equipo.
         </p>
+
+        <div className="border-t border-line pt-4">
+          <p className="text-[12px] font-medium text-ink-2">Packs de equipo listos para usar</p>
+          <p className="mt-1 text-[11.5px] leading-relaxed text-ink-4">
+            Añade un equipo completo (bots, habilidades y rutinas) con un clic. Puedes editar o
+            borrar cualquier elemento después.
+          </p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {TEAM_PACKS.map((pack) => (
+              <div
+                key={pack.meta.id}
+                className="flex flex-col rounded-xl border border-line bg-panel/40 p-3"
+                data-team-pack={pack.meta.id}
+              >
+                <p className="text-[12px] font-semibold text-ink">{pack.meta.name}</p>
+                <p className="mt-1 flex-1 text-[11px] leading-relaxed text-ink-4">
+                  {pack.meta.description}
+                </p>
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <span className="font-mono text-[9px] uppercase tracking-[0.08em] text-ink-4">
+                    {pack.bots.length} bots · {pack.skills.length} skills · {pack.routines?.length ?? 0} rutinas
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => handleImportPack(pack.meta.id)}
+                    className="h-7 rounded-lg px-2.5 text-[11px]"
+                  >
+                    <Upload className="h-3 w-3" />
+                    Añadir pack
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     </section>
   );

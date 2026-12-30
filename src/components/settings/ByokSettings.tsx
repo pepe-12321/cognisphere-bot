@@ -32,6 +32,7 @@ import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Input, Textarea } from '../ui/Field';
 import { Modal } from '../ui/Modal';
+import { ModelStatsPanel } from './ModelStatsPanel';
 
 interface ByokSettingsProps {
   userId: string;
@@ -539,6 +540,8 @@ export function ByokSettings({ userId, secretBackend }: ByokSettingsProps) {
             })}
           </div>
         </div>
+
+        <ModelStatsPanel />
 
         <p className="flex items-start gap-2 text-[11.5px] leading-relaxed text-ink-4">
           <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-positive" />

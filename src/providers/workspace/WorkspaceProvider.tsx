@@ -8,6 +8,8 @@ import {
 import type {
   Agent,
   AgentDraft,
+  ConnectorConfig,
+  ConnectorDraft,
   Conversation,
   GroupDraft,
   ProjectRef,
@@ -48,6 +50,10 @@ interface WorkspaceActions {
   setOpenCodeModel: (model: string) => void;
   setFastMode: (enabled: boolean) => void;
   setSilentTools: (enabled: boolean) => void;
+  setLanguage: (language: 'es' | 'en') => void;
+  setOnboardingCompleted: (completed: boolean) => void;
+  saveConnector: (draft: ConnectorDraft) => string | null;
+  deleteConnector: (connectorId: string) => void;
   restoreWorkspace: (workspace: unknown) => boolean;
   deleteAgent: (agentId: string) => void;
   setActiveAgent: (agentId: string) => void;
@@ -85,6 +91,9 @@ interface WorkspaceContextValue {
   opencodeModel: string;
   fastMode: boolean;
   silentTools: boolean;
+  language: 'es' | 'en';
+  onboardingCompleted: boolean;
+  connectors: ConnectorConfig[];
   skills: Skill[];
   routines: Routine[];
   activeConversation: Conversation | null;
@@ -184,6 +193,10 @@ export function WorkspaceProvider({ userId, children }: { userId: string; childr
       setOpenCodeModel: (model) => store().setOpenCodeModel(userId, model),
       setFastMode: (enabled) => store().setFastMode(userId, enabled),
       setSilentTools: (enabled) => store().setSilentTools(userId, enabled),
+      setLanguage: (language) => store().setLanguage(userId, language),
+      setOnboardingCompleted: (completed) => store().setOnboardingCompleted(userId, completed),
+      saveConnector: (draft) => store().saveConnector(userId, draft),
+      deleteConnector: (connectorId) => store().deleteConnector(userId, connectorId),
       restoreWorkspace: (workspace) => store().restoreWorkspace(userId, workspace),
       deleteAgent: (agentId) => store().deleteAgent(userId, agentId),
       setActiveAgent: (agentId) => store().setActiveAgent(userId, agentId),
@@ -253,6 +266,9 @@ export function WorkspaceProvider({ userId, children }: { userId: string; childr
       opencodeModel: workspace.opencodeModel ?? '',
       fastMode: workspace.fastMode !== false,
       silentTools: workspace.silentTools === true,
+      language: workspace.language === 'en' ? 'en' : 'es',
+      onboardingCompleted: workspace.onboardingCompleted !== false,
+      connectors: workspace.connectors ?? [],
       skills: workspace.skills ?? [],
       routines: workspace.routines ?? [],
       activeConversation,

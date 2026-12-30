@@ -1,5 +1,7 @@
 import { Eraser, History, Menu, Pencil, Share2 } from 'lucide-react';
 import { useWorkspace } from '../../providers/workspace/WorkspaceProvider';
+import { useI18n } from '../../lib/useI18n';
+import { normalizeAutonomy } from '../../lib/autonomy';
 import { copyToClipboard } from '../../lib/utils';
 import { BotAvatar } from '../bots/BotAvatar';
 import { useToast } from '../ui/Toast';
@@ -18,6 +20,7 @@ export function Header({
   onRequestClearChat,
 }: HeaderProps) {
   const { currentAgent, activeConversation, agentConversations, project, agents } = useWorkspace();
+  const { t } = useI18n();
   const toast = useToast();
   const hasMessages = (activeConversation?.messages.length ?? 0) > 0;
   const isGroup = currentAgent?.kind === 'group';
@@ -25,7 +28,7 @@ export function Header({
 
   const handleShare = async () => {
     if (!currentAgent || !activeConversation || activeConversation.messages.length === 0) {
-      toast.error('No hay mensajes para compartir todavía.');
+      toast.error(t('header.nothingToShare'));
       return;
     }
     const transcript = [
@@ -46,9 +49,9 @@ export function Header({
       .filter((part): part is string => part !== null)
       .join('\n\n');
     if (await copyToClipboard(transcript)) {
-      toast.success('Conversación copiada al portapapeles.');
+      toast.success(t('header.copied'));
     } else {
-      toast.error('No se pudo copiar la conversación.');
+      toast.error(t('header.copyFailed'));
     }
   };
 
@@ -73,8 +76,8 @@ export function Header({
               {currentAgent.name}
               <span className="text-ink-4">
                 {isGroup
-                  ? ` · Grupo · ${memberCount} ${memberCount === 1 ? 'bot' : 'bots'}`
-                  : ' · Local'}
+                  ? ` · ${t('header.group')} · ${memberCount} ${memberCount === 1 ? 'bot' : 'bots'}`
+                  : ` · ${t('header.local')}${currentAgent.autonomy && normalizeAutonomy(currentAgent.autonomy) !== 'supervised' ? ` · ${t('autonomy.' + normalizeAutonomy(currentAgent.autonomy))}` : ''}`}
               </span>
             </h1>
             {project ? (
@@ -85,7 +88,7 @@ export function Header({
             ) : null}
           </>
         ) : (
-          <h1 className="text-[12.5px] font-medium text-ink-3">Sin agente</h1>
+          <h1 className="text-[12.5px] font-medium text-ink-3">{t('header.noAgent')}</h1>
         )}
       </div>
 
@@ -96,25 +99,25 @@ export function Header({
               type="button"
               onClick={() => void handleShare()}
               className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line-strong bg-panel px-3.5 text-[12px] font-medium text-ink transition-colors hover:bg-hover"
-              title="Copiar conversación"
+              title={t('header.share')}
             >
               <Share2 className="h-3.5 w-3.5" />
-              Compartir
+              {t('header.share')}
             </button>
             <button
               type="button"
               onClick={onOpenHistory}
               title={`Historial de chats ${isGroup ? 'del grupo' : 'del agente'} (${agentConversations.length})`}
               className="inline-flex h-8 w-8 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-hover hover:text-ink"
-              aria-label="Historial de chats"
+              aria-label={t('header.history')}
             >
               <History className="h-4 w-4" strokeWidth={1.9} />
             </button>
             <button
               type="button"
               onClick={onEditAgent}
-              aria-label={isGroup ? 'Editar grupo activo' : 'Editar agente activo'}
-              title={isGroup ? 'Editar grupo' : 'Editar agente'}
+              aria-label={isGroup ? t('header.editGroup') : t('header.editAgent')}
+              title={isGroup ? t('header.editGroup') : t('header.editAgent')}
               className="inline-flex h-8 w-8 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-hover hover:text-ink"
             >
               <Pencil className="h-3.5 w-3.5" strokeWidth={1.9} />

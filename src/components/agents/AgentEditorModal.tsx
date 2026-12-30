@@ -10,6 +10,7 @@ import {
   BotAvatarCustomizer,
   customAvatarIdFromConfig,
 } from '../bots/BotAvatarCustomizer';
+import { AUTONOMY_LEVELS, AUTONOMY_META, normalizeAutonomy } from '../../lib/autonomy';
 import { pickRandomBotAvatar } from '../bots/botAvatarVariants';
 import { Button } from '../ui/Button';
 import { Input, Textarea } from '../ui/Field';
@@ -37,6 +38,7 @@ const EMPTY_DRAFT: AgentDraft = {
   color: 'amber',
   avatar: 'azul-blob',
   silentTools: undefined,
+  autonomy: 'assisted',
 };
 
 export function AgentEditorModal({
@@ -69,6 +71,7 @@ export function AgentEditorModal({
             color: agent.color,
             avatar: agent.avatar,
             silentTools: agent.silentTools,
+            autonomy: normalizeAutonomy(agent.autonomy),
           }
         : {
             ...EMPTY_DRAFT,
@@ -111,6 +114,7 @@ export function AgentEditorModal({
       avatar: draft.avatar,
       skillIds: selectedSkillIds,
       silentTools: draft.silentTools,
+      autonomy: normalizeAutonomy(draft.autonomy),
     });
     onClose();
   };
@@ -335,6 +339,49 @@ export function AgentEditorModal({
           <p className="mt-1.5 text-[11.5px] leading-relaxed text-ink-4">
             En modo silencioso las herramientas se ocultan durante la respuesta; las aprobaciones
             pendientes y los errores siguen siendo visibles.
+          </p>
+        </div>
+
+        <div>
+          <label
+            htmlFor="agent-autonomy"
+            className="mb-1.5 block text-[12.5px] font-medium text-ink-2"
+          >
+            Autonomía del bot
+          </label>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {AUTONOMY_LEVELS.map((level) => {
+              const meta = AUTONOMY_META[level];
+              const active = normalizeAutonomy(draft.autonomy) === level;
+              return (
+                <button
+                  key={level}
+                  type="button"
+                  onClick={() => setDraft((current) => ({ ...current, autonomy: level }))}
+                  aria-pressed={active}
+                  className={
+                    active
+                      ? 'rounded-xl border border-accent/50 bg-accent-soft/50 p-3 text-left'
+                      : 'rounded-xl border border-line bg-panel/40 p-3 text-left transition-colors hover:border-line-strong'
+                  }
+                >
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="text-[12px] font-semibold text-ink">{meta.label}</span>
+                    <span className="font-mono text-[9px] uppercase tracking-[0.08em] text-ink-4">
+                      {meta.short}
+                    </span>
+                  </span>
+                  <span className="mt-1 block text-[10.5px] leading-relaxed text-ink-4">
+                    {meta.description}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-1.5 text-[11.5px] leading-relaxed text-ink-4">
+            Los niveles Asistido y Autónomo añaden más pasos de herramienta por turno y una
+            directiva de resolución autónoma al prompt del bot. Las acciones sensibles siguen
+            quedando registradas en el panel de herramientas.
           </p>
         </div>
 

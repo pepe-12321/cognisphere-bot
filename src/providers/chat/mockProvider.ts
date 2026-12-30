@@ -7,6 +7,7 @@ import type {
 } from '../../types';
 import { generateId, sleep, truncate } from '../../lib/utils';
 import { parseToolDecision } from '../../lib/toolDecision';
+import { shouldAutoApprove } from '../../lib/autonomy';
 
 /**
  * Adaptador de chat simulado para la Fase 1.
@@ -575,26 +576,40 @@ export class MockChatProvider implements ChatProvider {
     if (memoryIntent) {
       const { action, value } = memoryIntent;
       const nowIso = new Date().toISOString();
+      const memoryAuto = shouldAutoApprove({
+        autonomy: agent.autonomy,
+        source: 'memory',
+      });
       const pendingCall: ToolCall = {
         id: generateId('tool'),
         kind: 'memory',
-        title: action === 'remember' ? 'Recordar (requiere aprobación)' : 'Olvidar recuerdo (requiere aprobación)',
+        title: memoryAuto
+          ? action === 'remember'
+            ? 'Recordar (autonomía)'
+            : 'Olvidar recuerdo (autonomía)'
+          : action === 'remember'
+            ? 'Recordar (requiere aprobación)'
+            : 'Olvidar recuerdo (requiere aprobación)',
         target: truncate(value, 120),
-        description:
-          action === 'remember'
+        description: memoryAuto
+          ? 'Ejecutado automáticamente según la autonomía del bot.'
+          : action === 'remember'
             ? 'Propuesta de recuerdo para la memoria local del bot. No se guarda hasta que lo apruebes.'
             : 'Propuesta para olvidar recuerdos que coincidan. Requiere tu aprobación.',
         input: truncate(value, 800),
-        requiresApproval: true,
-        status: 'pending',
+        requiresApproval: !memoryAuto,
+        status: memoryAuto ? 'running' : 'pending',
         createdAt: nowIso,
         simulated: true,
       };
       await sleep(180, signal);
-      const decision = parseToolDecision(
-        await Promise.resolve(handlers.onToolCall?.(pendingCall)),
-      );
+      const decision = memoryAuto
+        ? { approved: true }
+        : parseToolDecision(await Promise.resolve(handlers.onToolCall?.(pendingCall)));
       throwIfAborted(signal);
+      if (memoryAuto) {
+        await Promise.resolve(handlers.onToolCall?.(pendingCall));
+      }
       if (!decision.approved) {
         const detail =
           action === 'remember'
@@ -697,13 +712,17 @@ export class MockChatProvider implements ChatProvider {
     }
 
     const wantsFile =
-      /\b(lee|leer|abre|abrir|revisa|revisar|inspecciona|analiza|mira)\b/i.test(prompt) &&
-      /\b(archivo|c[oó]digo|provider|proveedor|store|componente|repo|m[oó]dulo|auth|supabase|snippet|tipos?)\b/i.test(
+      /\b(lee|leer|abre|abrir|revisa|revisar|inspecciona|analiza|mira|read|open|review|inspect|analyze|check)\b/i.test(
+        prompt,
+      ) &&
+      /\b(archivo|file|c[oó]digo|code|provider|proveedor|store|componente|component|repo|m[oó]dulo|module|auth|supabase|snippet|tipos?|types?)\b/i.test(
         prompt,
       );
     const wantsCommand =
-      /\b(ejecuta|ejecutar|corre|correr|lanza|lanzar|valida|validar)\b/i.test(prompt) &&
-      /\b(test|tests|pruebas|comando|npm|pnpm|build|typecheck|git)\b/i.test(prompt);
+      /\b(ejecuta|ejecutar|corre|correr|lanza|lanzar|valida|validar|run|execute|validate|launch)\b/i.test(
+        prompt,
+      ) &&
+      /\b(test|tests|pruebas|comando|command|npm|pnpm|build|typecheck|git)\b/i.test(prompt);
 
     await sleep(420, signal);
 
@@ -737,28 +756,38 @@ export class MockChatProvider implements ChatProvider {
 
     if (wantsCommand) {
       const plan = resolveCommand(prompt);
-      const intro = wantsFile
-        ? `Para validar la revisión, quiero ejecutar \`${plan.command}\`. Lo dejo pendiente de tu aprobación antes de lanzarlo.`
-        : `Puedo validarlo ejecutando \`${plan.command}\`. Necesito tu aprobación antes de lanzar el comando.`;
+      const commandAuto = shouldAutoApprove({
+        autonomy: agent.autonomy,
+        source: 'local',
+        toolName: 'run_command',
+        kind: 'run_command',
+      });
+      const intro = commandAuto
+        ? `Voy a validar ejecutando \`${plan.command}\` (modo autónomo).`
+        : wantsFile
+          ? `Para validar la revisión, quiero ejecutar \`${plan.command}\`. Lo dejo pendiente de tu aprobación antes de lanzarlo.`
+          : `Puedo validarlo ejecutando \`${plan.command}\`. Necesito tu aprobación antes de lanzar el comando.`;
       await streamText(intro, handlers, signal, 15);
       await sleep(260, signal);
 
       const pendingCall: ToolCall = {
         id: generateId('tool'),
         kind: 'run_command',
-        title: 'Ejecutar comando',
+        title: commandAuto ? 'Ejecutar comando (autonomía)' : 'Ejecutar comando',
         target: plan.command,
-        description: plan.description,
+        description: commandAuto
+          ? `${plan.description} · ejecutado automáticamente por el modo autónomo.`
+          : plan.description,
         input: `$ ${plan.command}`,
-        requiresApproval: true,
-        status: 'pending',
+        requiresApproval: !commandAuto,
+        status: commandAuto ? 'running' : 'pending',
         createdAt: new Date().toISOString(),
         simulated: true,
       };
 
-      const decision = parseToolDecision(
-        await Promise.resolve(handlers.onToolCall?.(pendingCall)),
-      );
+      const decision = commandAuto
+        ? { approved: true }
+        : parseToolDecision(await Promise.resolve(handlers.onToolCall?.(pendingCall)));
       throwIfAborted(signal);
 
       if (decision.approved) {

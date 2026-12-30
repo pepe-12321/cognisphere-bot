@@ -26,6 +26,8 @@ import {
   type McpToolSpec,
 } from '../../lib/mcp';
 import { createUnifiedDiff } from '../../lib/diff';
+import { autonomyPrompt, maxToolRoundsFor, shouldAutoApprove } from '../../lib/autonomy';
+import { recordModelOutcome } from '../../lib/modelStats';
 import { parseToolDecision } from '../../lib/toolDecision';
 import {
   callMcpTool,
@@ -52,7 +54,6 @@ import {
 import { MockChatProvider } from './mockProvider';
 
 const mockFallback = new MockChatProvider();
-const MAX_TOOL_ROUNDS = 4;
 const MAX_ROUTER_ATTEMPTS = 12;
 const FAST_MAX_ROUTER_ATTEMPTS = 6;
 const FAST_FIRST_TOKEN_TIMEOUT_SECS = 12;
@@ -482,6 +483,10 @@ async function tryOpenCodeDelegation(
   const now = new Date().toISOString();
   const approvalId = `opencode_${makeOpenCodeRequestId()}`;
   const configuredModel = request.opencodeModel?.trim() || null;
+  const openCodeAuto = shouldAutoApprove({
+    autonomy: request.agent.autonomy,
+    source: 'opencode',
+  });
   const approvalCall: ToolCall = {
     id: approvalId,
     kind: 'opencode',
@@ -491,16 +496,20 @@ async function tryOpenCodeDelegation(
       (status.version
         ? `OpenCode ${status.version} ejecutará la tarea en la carpeta vinculada con su configuración y servidores MCP.`
         : 'OpenCode ejecutará la tarea en la carpeta vinculada con su configuración y servidores MCP.') +
-      (configuredModel ? ` Modelo forzado: ${configuredModel}.` : ''),
+      (configuredModel ? ` Modelo forzado: ${configuredModel}.` : '') +
+      (openCodeAuto ? ' El bot está en modo autónomo: se ejecutará sin esperar aprobación.' : ''),
     input: basePrompt.slice(0, 12000),
     plan: planSteps,
-    requiresApproval: true,
-    status: 'pending',
+    requiresApproval: !openCodeAuto,
+    status: openCodeAuto ? 'running' : 'pending',
     createdAt: now,
   };
 
-  let decision: { approved: boolean; editedInput?: string } = { approved: false };
-  if (handlers.onToolCall) {
+  if (openCodeAuto) {
+    await Promise.resolve(handlers.onToolCall?.(approvalCall));
+  }
+  let decision: { approved: boolean; editedInput?: string } = { approved: openCodeAuto };
+  if (!openCodeAuto && handlers.onToolCall) {
     decision = parseToolDecision(await Promise.resolve(handlers.onToolCall(approvalCall)));
   }
   throwIfAborted(signal);
@@ -942,9 +951,13 @@ export class ByokRouterProvider implements ChatProvider {
       otherGroups: canMessageGroups ? allGroups : [],
       group: request.group ? { name: request.group.name, memberNames: groupMemberNames } : null,
     });
+    const autonomyDirective = autonomyPrompt(request.agent.autonomy);
+    const effectiveSystemPrompt = autonomyDirective
+      ? `${systemPrompt}\n\n${autonomyDirective}`
+      : systemPrompt;
     const workingMessages = buildWireMessages(
       request,
-      systemPrompt,
+      effectiveSystemPrompt,
       request.fastMode ? 10 : 22,
     );
 
@@ -969,6 +982,10 @@ export class ByokRouterProvider implements ChatProvider {
       const maxAttempts = fastMode ? FAST_MAX_ROUTER_ATTEMPTS : MAX_ROUTER_ATTEMPTS;
       const firstTokenTimeoutSecs = fastMode ? FAST_FIRST_TOKEN_TIMEOUT_SECS : null;
 
+      const inputChars = messages.reduce(
+        (total, message) => total + (message.content?.length ?? 0),
+        0,
+      );
       const attempt = async (
         account: ByokAccountPublic,
         model: string,
@@ -977,27 +994,50 @@ export class ByokRouterProvider implements ChatProvider {
         const requestId = makeRequestId();
         const startedAt = Date.now();
         let firstResponseAt: number | null = null;
-        const outcome = await streamByokChat(
-          {
-            userId: request.userId!,
+        try {
+          const outcome = await streamByokChat(
+            {
+              userId: request.userId!,
+              accountId: account.id,
+              model,
+              messages,
+              tools: useTools && toolDefinitions.length > 0 ? toolDefinitions : null,
+              firstTokenTimeoutSecs,
+              requestId,
+            },
+            (delta) => {
+              if (firstResponseAt === null) firstResponseAt = Date.now();
+              trackedHandlers.onTextDelta(delta);
+            },
+            signal,
+          );
+          recordModelOutcome({
             accountId: account.id,
+            providerId: account.providerId,
+            accountName: account.name,
             model,
-            messages,
-            tools: useTools && toolDefinitions.length > 0 ? toolDefinitions : null,
-            firstTokenTimeoutSecs,
-            requestId,
-          },
-          (delta) => {
-            if (firstResponseAt === null) firstResponseAt = Date.now();
-            trackedHandlers.onTextDelta(delta);
-          },
-          signal,
-        );
-        if (outcome.ok) {
-          // Sin deltas (p. ej. tool call directo) usamos la latencia total como proxy.
-          recordModelSpeed(account.id, model, (firstResponseAt ?? Date.now()) - startedAt);
+            ok: outcome.ok,
+            latencyMs: Date.now() - startedAt,
+            inputChars,
+            outputChars: outcome.content?.length ?? 0,
+          });
+          if (outcome.ok) {
+            // Sin deltas (p. ej. tool call directo) usamos la latencia total como proxy.
+            recordModelSpeed(account.id, model, (firstResponseAt ?? Date.now()) - startedAt);
+          }
+          return outcome;
+        } catch (error) {
+          recordModelOutcome({
+            accountId: account.id,
+            providerId: account.providerId,
+            accountName: account.name,
+            model,
+            ok: false,
+            latencyMs: Date.now() - startedAt,
+            inputChars,
+          });
+          throw error;
         }
-        return outcome;
       };
 
       const now = Date.now();
@@ -1106,13 +1146,16 @@ export class ByokRouterProvider implements ChatProvider {
       throw new Error(friendlyRouterFailure(lastError));
     };
 
-    for (let round = 0; round <= MAX_TOOL_ROUNDS; round += 1) {
+    const maxToolRounds = maxToolRoundsFor(request.agent.autonomy);
+    for (let round = 0; round <= maxToolRounds; round += 1) {
       throwIfAborted(signal);
       toolDefinitions = computeOfferedTools();
       const result = await streamCompletion(workingMessages);
       if (result.toolCalls.length === 0) return;
-      if (round === MAX_TOOL_ROUNDS) {
-        throw new Error('El modelo solicitó demasiadas herramientas seguidas.');
+      if (round === maxToolRounds) {
+        throw new Error(
+          `El modelo solicitó demasiadas herramientas seguidas (límite ${maxToolRounds}).`,
+        );
       }
 
       workingMessages.push({
@@ -1319,17 +1362,29 @@ export class ByokRouterProvider implements ChatProvider {
               : rawValue.length > maxLength
                 ? `El texto excede el máximo de ${maxLength} caracteres.`
                 : null;
+          const memoryAuto = shouldAutoApprove({
+            autonomy: request.agent.autonomy,
+            source: 'memory',
+          });
           const memoryCall: ToolCall = {
             id: wireCall.id,
             kind: 'memory',
-            title: isRemember ? 'Recordar (requiere aprobación)' : 'Olvidar recuerdo (requiere aprobación)',
+            title: memoryAuto
+              ? isRemember
+                ? 'Recordar (autonomía)'
+                : 'Olvidar recuerdo (autonomía)'
+              : isRemember
+                ? 'Recordar (requiere aprobación)'
+                : 'Olvidar recuerdo (requiere aprobación)',
             target: rawValue ? truncateForUi(rawValue).slice(0, 120) : undefined,
-            description: isRemember
-              ? 'Propuesta de recuerdo para la memoria local del bot. No se guarda hasta que lo apruebes.'
-              : 'Propuesta para olvidar recuerdos que coincidan. Requiere tu aprobación.',
+            description: memoryAuto
+              ? 'El bot ejecuta esta memoria automáticamente según su nivel de autonomía.'
+              : isRemember
+                ? 'Propuesta de recuerdo para la memoria local del bot. No se guarda hasta que lo apruebes.'
+                : 'Propuesta para olvidar recuerdos que coincidan. Requiere tu aprobación.',
             input: rawValue ? truncateForUi(rawValue).slice(0, 800) : undefined,
-            requiresApproval: true,
-            status: failureReason ? 'failed' : 'pending',
+            requiresApproval: !memoryAuto,
+            status: failureReason ? 'failed' : memoryAuto ? 'running' : 'pending',
             output: failureReason ?? undefined,
             createdAt: nowIso,
           };
@@ -1338,12 +1393,18 @@ export class ByokRouterProvider implements ChatProvider {
             await Promise.resolve(handlers.onToolCall?.(memoryCall));
             memoryResult = failureReason;
           } else {
-            // Aprobación humana explícita mediante la tarjeta de herramienta.
-            const decision = parseToolDecision(
-              await Promise.resolve(handlers.onToolCall?.(memoryCall)),
-            );
+            let memoryApproved = memoryAuto;
+            if (memoryAuto) {
+              await Promise.resolve(handlers.onToolCall?.(memoryCall));
+            } else {
+              // Aprobación humana explícita mediante la tarjeta de herramienta.
+              const decision = parseToolDecision(
+                await Promise.resolve(handlers.onToolCall?.(memoryCall)),
+              );
+              memoryApproved = decision.approved;
+            }
             throwIfAborted(signal);
-            if (!decision.approved) {
+            if (!memoryApproved) {
               memoryResult = isRemember
                 ? 'El usuario rechazó guardar este recuerdo. No se ha guardado.'
                 : 'El usuario rechazó olvidar esos recuerdos. No se ha modificado la memoria.';
@@ -1637,9 +1698,19 @@ export class ByokRouterProvider implements ChatProvider {
           continue;
         }
 
+        const autonomyAuto = external
+          ? false
+          : shouldAutoApprove({
+              autonomy: request.agent.autonomy,
+              source: 'local',
+              toolName: spec?.name,
+              kind: spec?.kind,
+            });
         const requiresApproval = external
           ? mcpToolRequiresApproval(external)
-          : (spec?.requiresApproval ?? true);
+          : autonomyAuto
+            ? false
+            : (spec?.requiresApproval ?? true);
         let writeDiff: string | undefined;
         if (
           !parseError &&

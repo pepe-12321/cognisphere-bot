@@ -11,6 +11,7 @@ import {
   FolderPlus,
   GitBranch,
   HardDrive,
+  Inbox,
   MoreHorizontal,
   Pencil,
   Pin,
@@ -31,6 +32,7 @@ import type { Agent } from '../../types';
 import { getOpenCodeStatus } from '../../lib/opencode';
 import { useAuth } from '../../providers/auth/AuthProvider';
 import { useWorkspace } from '../../providers/workspace/WorkspaceProvider';
+import { useI18n } from '../../lib/useI18n';
 import { cn, truncate } from '../../lib/utils';
 import { Avatar } from '../ui/Avatar';
 import { BotAvatar } from '../bots/BotAvatar';
@@ -54,30 +56,33 @@ interface SidebarProps {
 }
 
 interface SettingsNavItem {
-  label: string;
+  labelKey: string;
   sectionId?: string;
   action?: 'back' | 'settings';
   icon: typeof Settings;
 }
 
-const SETTINGS_GROUPS: Array<{ title: string; items: SettingsNavItem[] }> = [
+const SETTINGS_GROUPS: Array<{ titleKey: string; items: SettingsNavItem[] }> = [
   {
-    title: 'Aplicación',
+    titleKey: 'settings.navApp',
     items: [
-      { label: 'General', action: 'back', icon: SquarePen },
-      { label: 'Ajustes', action: 'settings', icon: Settings },
+      { labelKey: 'settings.navGeneral', action: 'back', icon: SquarePen },
+      { labelKey: 'settings.navApp', action: 'settings', icon: Settings },
     ],
   },
   {
-    title: 'Núcleo',
+    titleKey: 'settings.navCore',
     items: [
-      { label: 'Agentes y bots', sectionId: 'settings-agents', icon: Bot },
-      { label: 'Modelos y BYOK', sectionId: 'settings-byok', icon: Cpu },
-      { label: 'MCP local', sectionId: 'settings-mcp', icon: Wrench },
-      { label: 'Habilidades', sectionId: 'settings-skills', icon: Sparkles },
-      { label: 'Rutinas', sectionId: 'settings-routines', icon: Clock },
-      { label: 'Almacenamiento y copias', sectionId: 'settings-storage', icon: HardDrive },
-      { label: 'Privacidad y seguridad', sectionId: 'settings-security', icon: ShieldCheck },
+      { labelKey: 'settings.navAgents', sectionId: 'settings-agents', icon: Bot },
+      { labelKey: 'settings.navModels', sectionId: 'settings-byok', icon: Cpu },
+      { labelKey: 'settings.navMcp', sectionId: 'settings-mcp', icon: Wrench },
+      { labelKey: 'settings.navSkills', sectionId: 'settings-skills', icon: Sparkles },
+      { labelKey: 'settings.navRoutines', sectionId: 'settings-routines', icon: Clock },
+      { labelKey: 'settings.navLab', sectionId: 'settings-agent-lab', icon: Sparkles },
+      { labelKey: 'settings.navConnectors', sectionId: 'settings-connectors', icon: Inbox },
+      { labelKey: 'settings.navTeam', sectionId: 'settings-team', icon: UsersRound },
+      { labelKey: 'settings.navStorage', sectionId: 'settings-storage', icon: HardDrive },
+      { labelKey: 'settings.navSecurity', sectionId: 'settings-security', icon: ShieldCheck },
     ],
   },
 ];
@@ -99,6 +104,7 @@ export function Sidebar({
 }: SidebarProps) {
   const { profile, user } = useAuth();
   const { workspace, agents, currentAgent, project, actions } = useWorkspace();
+  const { t } = useI18n();
   const toast = useToast();
   const [settingsQuery, setSettingsQuery] = useState('');
   const [openCodeAvailable, setOpenCodeAvailable] = useState<boolean | null>(null);
@@ -319,7 +325,7 @@ export function Sidebar({
               <input
                 value={settingsQuery}
                 onChange={(event) => setSettingsQuery(event.target.value)}
-                placeholder="Buscar ajustes…"
+                placeholder={t('nav.settingsSearch')}
                 aria-label="Buscar ajustes"
                 className="h-9 w-full rounded-lg border border-line bg-panel pl-8 pr-2.5 text-[12.5px] text-ink outline-none placeholder:text-ink-4 focus:border-line-strong"
               />
@@ -338,21 +344,22 @@ export function Sidebar({
           <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 pt-1">
             {SETTINGS_GROUPS.map((group) => {
               const items = group.items.filter(
-                (item) => !query || item.label.toLowerCase().includes(query),
+                (item) => !query || t(item.labelKey).toLowerCase().includes(query),
               );
               if (items.length === 0) return null;
+              const groupTitle = t(group.titleKey);
               return (
-                <div key={group.title} className="mb-4">
+                <div key={group.titleKey} className="mb-4">
                   <p className="mb-1.5 px-3 font-mono text-[9.5px] font-medium uppercase tracking-[0.14em] text-ink-4">
-                    {group.title}
+                    {groupTitle}
                   </p>
-                  <nav className="space-y-0.5" aria-label={group.title}>
+                  <nav className="space-y-0.5" aria-label={groupTitle}>
                     {items.map((item) => {
                       const Icon = item.icon;
                       const active = item.action === 'settings';
                       return (
                         <button
-                          key={item.label}
+                          key={item.labelKey}
                           type="button"
                           onClick={() => {
                             if (item.action === 'back') {
@@ -372,7 +379,7 @@ export function Sidebar({
                           )}
                         >
                           <Icon className="h-4 w-4 shrink-0" strokeWidth={1.8} />
-                          <span className="truncate">{item.label}</span>
+                          <span className="truncate">{t(item.labelKey)}</span>
                         </button>
                       );
                     })}
@@ -383,7 +390,7 @@ export function Sidebar({
 
             <div className="mb-1">
               <p className="mb-1.5 px-3 font-mono text-[9.5px] font-medium uppercase tracking-[0.14em] text-ink-4">
-                Herramientas locales
+                {t('nav.tools')}
               </p>
               <div className="space-y-0.5">
                 {[
@@ -505,7 +512,7 @@ export function Sidebar({
             <section aria-label="Agentes locales">
               <div className="mb-1 flex items-center justify-between px-2.5">
                 <h2 className="font-mono text-[9.5px] font-medium uppercase tracking-[0.14em] text-ink-4">
-                  Tus bots
+                  {t('nav.bots')}
                 </h2>
                 <button
                   type="button"
@@ -531,16 +538,16 @@ export function Sidebar({
                   className="mb-2 flex w-full items-center gap-2 rounded-xl border border-dashed border-line-strong px-2.5 py-2 text-left text-[12px] font-medium text-ink-3 transition-colors hover:border-[#454545] hover:bg-panel hover:text-ink"
                 >
                   <UsersRound className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} />
-                  <span className="min-w-0 flex-1 truncate">Crear grupo de bots</span>
+                  <span className="min-w-0 flex-1 truncate">{t('nav.createGroup')}</span>
                   <Plus className="h-3.5 w-3.5 shrink-0 text-ink-4" />
                 </button>
               ) : null}
 
               {agents.length === 0 ? (
                 <div className="mx-1 rounded-xl border border-dashed border-line-strong px-3.5 py-5 text-center">
-                  <p className="text-[12.5px] font-medium text-ink-2">Sin agentes todavía</p>
+                  <p className="text-[12.5px] font-medium text-ink-2">{t('nav.noAgents')}</p>
                   <p className="mt-1 text-[11.5px] leading-relaxed text-ink-4">
-                    Crea tu primer agente para empezar a chatear en local.
+                    {t('nav.noAgentsHint')}
                   </p>
                 </div>
               ) : (
@@ -603,10 +610,10 @@ export function Sidebar({
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[12px] font-medium text-ink-2">
-                  {project ? project.name : 'Proyecto local'}
+                  {project ? project.name : t('chat.localProject')}
                 </span>
                 <span className="mt-0.5 block truncate font-mono text-[10px] text-ink-4">
-                  {project ? truncate(project.path, 30) : 'Vincular carpeta local'}
+                  {project ? truncate(project.path, 30) : t('nav.linkFolder')}
                 </span>
               </span>
             </button>

@@ -1,8 +1,11 @@
 mod byok;
+mod connectors;
 mod crypto;
+mod local_models;
 mod mcp;
 mod mcp_client;
 mod opencode;
+mod remote_approval;
 mod secrets;
 
 use std::fs;
@@ -735,6 +738,47 @@ mod tests {
     }
 }
 
+#[tauri::command]
+async fn detect_local_models() -> local_models::LocalModelsReport {
+    local_models::detect().await
+}
+
+#[tauri::command]
+async fn connector_send(
+    kind: String,
+    webhook_url: Option<String>,
+    bot_token: Option<String>,
+    chat_id: Option<String>,
+    message: String,
+) -> Result<(), String> {
+    connectors::send(
+        &kind,
+        webhook_url.as_deref(),
+        bot_token.as_deref(),
+        chat_id.as_deref(),
+        &message,
+    )
+    .await
+}
+
+#[tauri::command]
+fn remote_approval_start(
+    payload: String,
+    ttl_secs: Option<u64>,
+) -> Result<remote_approval::RemoteApprovalStart, String> {
+    remote_approval::start(payload, ttl_secs)
+}
+
+#[tauri::command]
+fn remote_approval_poll(token: String) -> Result<Option<String>, String> {
+    remote_approval::poll(&token)
+}
+
+#[tauri::command]
+fn remote_approval_stop(token: String) {
+    remote_approval::stop(&token);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -779,6 +823,11 @@ pub fn run() {
             opencode_run,
             opencode_cancel,
             open_auth_url,
+            detect_local_models,
+            connector_send,
+            remote_approval_start,
+            remote_approval_poll,
+            remote_approval_stop,
         ])
         .setup(|app| {
             // Prepara la clave maestra local y elimina las credenciales

@@ -8,6 +8,9 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  Search,
+  ShieldCheck,
+  Sparkles,
   SquareTerminal,
   Trash2,
   Wrench,
@@ -18,9 +21,13 @@ import {
   MCP_CATEGORY_ORDER,
   MCP_PRESETS,
   MCP_PRESET_STATUS_LABELS,
+  buildPresetInstallInput,
   deleteMcpServer,
   getMcpPreset,
   getMcpPresetStatus,
+  presetPermissions,
+  presetSupportsOneClick,
+  searchMcpPresets,
   listMcpServerTools,
   loadMcpServers,
   parseArgsText,
@@ -36,6 +43,7 @@ import { getOpenCodeStatus } from '../../lib/opencode';
 import { cn, truncate } from '../../lib/utils';
 import { isTauri } from '../../lib/tauri';
 import { useWorkspace } from '../../providers/workspace/WorkspaceProvider';
+import { useI18n } from '../../lib/useI18n';
 import { useToast } from '../ui/Toast';
 import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -136,6 +144,7 @@ function emptyForm(presetId = 'playwright'): ServerFormState {
 
 export function McpSettings({ userId }: McpSettingsProps) {
   const toast = useToast();
+  const { t } = useI18n();
   const { project, actions } = useWorkspace();
   const [servers, setServers] = useState<McpServerPublic[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -147,6 +156,9 @@ export function McpSettings({ userId }: McpSettingsProps) {
   const [testState, setTestState] = useState<Record<string, TestState>>({});
   const [pickerBusy, setPickerBusy] = useState(false);
   const [openCodeAvailable, setOpenCodeAvailable] = useState<boolean | null>(null);
+  const [marketQuery, setMarketQuery] = useState('');
+  const [marketCategory, setMarketCategory] = useState<(typeof MCP_CATEGORY_ORDER)[number] | 'Todas'>('Todas');
+  const [installingId, setInstallingId] = useState<string | null>(null);
 
   const reload = async () => {
     try {
@@ -193,6 +205,29 @@ export function McpSettings({ userId }: McpSettingsProps) {
       return;
     }
     openNew(preset.id);
+  };
+
+  const handleOneClickInstall = async (preset: McpServerPreset) => {
+    if (!presetSupportsOneClick(preset)) {
+      openNew(preset.id);
+      return;
+    }
+    const input = buildPresetInstallInput(preset);
+    if (!input) {
+      openNew(preset.id);
+      return;
+    }
+    if (installingId) return;
+    setInstallingId(preset.id);
+    try {
+      const saved = await saveMcpServer(userId, input);
+      await reload();
+      toast.success(`«${saved.name}» ${t('mcp.added')}.`);
+    } catch (caught) {
+      toast.error(caught instanceof Error ? caught.message : 'No se pudo añadir el servidor MCP.');
+    } finally {
+      setInstallingId(null);
+    }
   };
 
   const openEdit = (server: McpServerPublic) => {
@@ -419,8 +454,8 @@ export function McpSettings({ userId }: McpSettingsProps) {
     <section className="overflow-hidden rounded-xl border border-line bg-panel">
       <Heading
         icon={<Wrench className="h-4 w-4" strokeWidth={1.8} />}
-        title="MCP Local y servidores"
-        description="Herramientas locales incluidas en la app y servidores MCP externos (Playwright, GitHub, Context7, Fetch o cualquier otro)."
+        title={t('mcp.marketplaceTitle')}
+        description={t('mcp.marketplaceSubtitle')}
         action={
           <Button size="sm" variant="secondary" onClick={() => openNew()}>
             <Plus className="h-3.5 w-3.5" />
@@ -510,87 +545,202 @@ export function McpSettings({ userId }: McpSettingsProps) {
         </div>
 
         <div>
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <p className="flex items-center gap-1.5 text-[12.5px] font-medium text-ink-2">
-              <Wrench className="h-3.5 w-3.5 text-ink-4" />
-              Catálogo de presets
-              <span className="rounded-full border border-line bg-panel px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.08em] text-ink-4">
-                {MCP_PRESETS.filter((preset) => preset.id !== 'custom').length} servidores
-              </span>
-            </p>
+          <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="flex items-center gap-2 text-[13px] font-semibold text-ink">
+                <Sparkles className="h-4 w-4 text-accent" />
+                {t('mcp.marketplaceTitle')}
+                <span className="rounded-full border border-line bg-panel px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.08em] text-ink-4">
+                  {MCP_PRESETS.filter((preset) => preset.id !== 'custom').length} servidores
+                </span>
+              </p>
+              <p className="mt-1 max-w-[620px] text-[11.5px] leading-relaxed text-ink-4">
+                {t('mcp.marketplaceSubtitle')}
+              </p>
+            </div>
+            <Button size="sm" variant="secondary" onClick={() => openNew('custom')}>
+              <Plus className="h-3.5 w-3.5" />
+              Servidor personalizado
+            </Button>
           </div>
-          <div className="space-y-3">
-            {MCP_CATEGORY_ORDER.map((category) => {
-              const presets = MCP_PRESETS.filter(
-                (preset) => preset.id !== 'custom' && preset.category === category,
-              );
-              if (presets.length === 0) return null;
+
+          <div className="relative mb-3">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-4" />
+            <input
+              value={marketQuery}
+              onChange={(event) => setMarketQuery(event.target.value)}
+              placeholder={t('mcp.searchPlaceholder')}
+              aria-label="Buscar servidores MCP"
+              className="h-10 w-full rounded-xl border border-line-strong bg-[#1c1c1c] pl-9 pr-3 text-[12.5px] text-ink outline-none placeholder:text-ink-4 focus:border-accent/55"
+            />
+          </div>
+
+          <div className="mb-3 flex flex-wrap gap-1.5">
+            {(['Todas', ...MCP_CATEGORY_ORDER] as const)
+              .filter((category) => category !== 'Personalizado')
+              .map((category) => {
+                const active = marketCategory === category;
+                const count =
+                  category === 'Todas'
+                    ? MCP_PRESETS.filter((preset) => preset.id !== 'custom').length
+                    : MCP_PRESETS.filter(
+                        (preset) => preset.id !== 'custom' && preset.category === category,
+                      ).length;
+                return (
+                  <button
+                    key={category}
+                    type="button"
+                    onClick={() => setMarketCategory(category)}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors',
+                      active
+                        ? 'border-accent/50 bg-accent-soft text-ink'
+                        : 'border-line bg-panel/50 text-ink-3 hover:border-line-strong hover:text-ink',
+                    )}
+                  >
+                    {category === 'Todas' ? t('mcp.allCategories') : category}
+                    <span className="font-mono text-[9px] text-ink-4">{count}</span>
+                  </button>
+                );
+              })}
+          </div>
+
+          {(() => {
+            const installedPresetIds = new Set((servers ?? []).map((server) => server.presetId));
+            const results = searchMcpPresets({
+              query: marketQuery,
+              category: marketCategory,
+              installedPresetIds: Array.from(installedPresetIds),
+            });
+            if (results.length === 0) {
               return (
-                <div key={category}>
-                  <p className="mb-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-ink-4">
-                    {category}
-                  </p>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {presets.map((preset) => {
-                      const status = getMcpPresetStatus(preset);
-                      const comingSoon = status === 'coming_soon';
-                      return (
-                        <div
-                          key={preset.id}
-                          className="flex flex-col rounded-xl border border-line bg-panel/40 p-3"
-                          data-mcp-preset={preset.id}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <p className="text-[12px] font-medium text-ink-2">{preset.name}</p>
-                              <p className="mt-1 text-[11px] leading-relaxed text-ink-4">
-                                {preset.description}
-                              </p>
-                            </div>
-                            <span
-                              className={cn(
-                                'shrink-0 rounded-full border px-2 py-0.5 font-mono text-[8px] uppercase tracking-[0.06em]',
-                                status === 'available'
-                                  ? 'border-[#2f4034] bg-positive-soft/60 text-positive'
-                                  : status === 'requires_key'
-                                    ? 'border-[#4a3524] bg-accent-soft/60 text-accent'
-                                    : 'border-line bg-canvas text-ink-4',
-                              )}
-                            >
-                              {MCP_PRESET_STATUS_LABELS[status]}
-                            </span>
-                          </div>
-                          {preset.plannedFields?.length ? (
-                            <div className="mt-2 flex flex-wrap gap-1">
-                              {preset.plannedFields.map((field) => (
-                                <span
-                                  key={field}
-                                  className="rounded border border-line bg-canvas px-1.5 py-px font-mono text-[8.5px] text-ink-4"
-                                >
-                                  {field}
-                                </span>
-                              ))}
-                            </div>
-                          ) : null}
-                          <div className="mt-auto pt-2.5">
-                            <Button
-                              size="sm"
-                              variant={comingSoon ? 'secondary' : 'primary'}
-                              disabled={comingSoon}
-                              onClick={() => handlePresetClick(preset)}
-                              className="h-7 rounded-lg px-2.5 text-[11px]"
-                            >
-                              {comingSoon ? 'Próximamente' : status === 'requires_key' ? 'Configurar' : 'Instalar'}
-                            </Button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                <div className="rounded-xl border border-dashed border-line-strong bg-panel/30 px-4 py-6 text-center text-[12px] text-ink-4">
+                  {t('mcp.noResults')}
                 </div>
               );
-            })}
-          </div>
+            }
+            return (
+              <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+                {results.map((preset) => {
+                  const status = getMcpPresetStatus(preset);
+                  const comingSoon = status === 'coming_soon';
+                  const installed = installedPresetIds.has(preset.id);
+                  const oneClick = presetSupportsOneClick(preset);
+                  const permissions = presetPermissions(preset);
+                  return (
+                    <div
+                      key={preset.id}
+                      className={cn(
+                        'flex flex-col rounded-xl border p-3.5 transition-colors',
+                        installed
+                          ? 'border-[#2f4034] bg-positive-soft/25'
+                          : 'border-line bg-panel/40 hover:border-line-strong',
+                      )}
+                      data-mcp-preset={preset.id}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="flex flex-wrap items-center gap-1.5 text-[12.5px] font-semibold text-ink">
+                            <span className="truncate">{preset.name}</span>
+                            {preset.featured ? (
+                              <span className="rounded border border-[#4a3524] bg-accent-soft/60 px-1.5 py-px font-mono text-[8px] uppercase tracking-[0.06em] text-accent">
+                                destacado
+                              </span>
+                            ) : null}
+                          </p>
+                          <p className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.1em] text-ink-4">
+                            {preset.category} · {preset.transport}
+                          </p>
+                        </div>
+                        <span
+                          className={cn(
+                            'shrink-0 rounded-full border px-2 py-0.5 font-mono text-[8px] uppercase tracking-[0.06em]',
+                            installed
+                              ? 'border-[#2f4034] bg-positive-soft/70 text-positive'
+                              : status === 'available'
+                                ? 'border-[#2f4034] bg-positive-soft/60 text-positive'
+                                : status === 'requires_key'
+                                  ? 'border-[#4a3524] bg-accent-soft/60 text-accent'
+                                  : 'border-line bg-canvas text-ink-4',
+                          )}
+                        >
+                          {installed ? t('mcp.installed') : MCP_PRESET_STATUS_LABELS[status]}
+                        </span>
+                      </div>
+                      <p className="mt-2 text-[11.5px] leading-relaxed text-ink-3">
+                        {preset.description}
+                      </p>
+                      {(preset.tags ?? []).length > 0 ? (
+                        <div className="mt-2 flex flex-wrap gap-1">
+                          {(preset.tags ?? []).slice(0, 4).map((tag) => (
+                            <span
+                              key={tag}
+                              className="rounded border border-line bg-canvas px-1.5 py-px font-mono text-[8.5px] text-ink-4"
+                            >
+                              #{tag}
+                            </span>
+                          ))}
+                        </div>
+                      ) : null}
+                      {preset.plannedFields?.length ? (
+                        <div className="mt-2 flex flex-wrap gap-1">
+                          {preset.plannedFields.map((field) => (
+                            <span
+                              key={field}
+                              className="rounded border border-line bg-canvas px-1.5 py-px font-mono text-[8.5px] text-ink-4"
+                            >
+                              {field}
+                            </span>
+                          ))}
+                        </div>
+                      ) : null}
+                      <div className="mt-2.5 rounded-lg border border-line bg-canvas/60 px-2.5 py-2">
+                        <p className="flex items-center gap-1 font-mono text-[8.5px] uppercase tracking-[0.08em] text-ink-4">
+                          <ShieldCheck className="h-3 w-3" />
+                          {t('mcp.permissions')}
+                        </p>
+                        <p className="mt-1 text-[10.5px] leading-relaxed text-ink-3">
+                          {permissions.join(' · ')}
+                        </p>
+                      </div>
+                      <div className="mt-auto flex flex-wrap items-center gap-2 pt-3">
+                        <Button
+                          size="sm"
+                          variant={comingSoon ? 'secondary' : oneClick && !installed ? 'primary' : 'secondary'}
+                          disabled={comingSoon || installingId === preset.id}
+                          loading={installingId === preset.id}
+                          onClick={() => {
+                            if (oneClick && !installed) void handleOneClickInstall(preset);
+                            else if (status === 'requires_key' && !installed) openNew(preset.id);
+                            else handlePresetClick(preset);
+                          }}
+                          className="h-7 rounded-lg px-2.5 text-[11px]"
+                        >
+                          {comingSoon
+                            ? t('mcp.comingSoon')
+                            : installed
+                              ? 'Añadir otro'
+                              : oneClick
+                                ? t('mcp.install')
+                                : t('mcp.configure')}
+                        </Button>
+                        {preset.sourceUrl && !comingSoon ? (
+                          <a
+                            href={preset.sourceUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-[10.5px] text-ink-4 underline-offset-2 transition-colors hover:text-ink-2 hover:underline"
+                          >
+                            Docs
+                          </a>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
         </div>
 
         <div>

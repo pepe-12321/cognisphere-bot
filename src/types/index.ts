@@ -1,6 +1,9 @@
 export type AgentColor = 'amber' | 'sage' | 'clay' | 'slate' | 'plum' | 'sand';
 export type AgentKind = 'bot' | 'group';
 
+/** Nivel de autonomía de un bot para ejecutar herramientas. */
+export type AutonomyLevel = 'supervised' | 'assisted' | 'autonomous';
+
 export interface AgentMemory {
   id: string;
   content: string;
@@ -72,6 +75,8 @@ export interface Agent {
   hidden?: boolean;
   /** Oculta el panel de herramientas durante la respuesta (solo muestra progreso/errores). */
   silentTools?: boolean;
+  /** Nivel de autonomía: supervised (todo pregunta), assisted (lecturas seguras), autonomous (proyecto completo). */
+  autonomy?: AutonomyLevel;
   createdAt: string;
   updatedAt: string;
 }
@@ -85,6 +90,8 @@ export interface AgentDraft {
   skillIds?: string[];
   /** Modo silencioso de herramientas para este bot; undefined hereda el ajuste global. */
   silentTools?: boolean;
+  /** Nivel de autonomía del bot. */
+  autonomy?: AutonomyLevel;
 }
 
 export interface GroupDraft {
@@ -201,6 +208,38 @@ export interface ProjectRef {
   name: string;
 }
 
+export type ConnectorKind = 'slack' | 'discord' | 'telegram';
+
+/** Conector de notificaciones salientes (webhook/Telegram). Los secretos viven en el workspace cifrado. */
+export interface ConnectorConfig {
+  id: string;
+  kind: ConnectorKind;
+  label: string;
+  /** Webhook HTTPS para Slack/Discord. */
+  webhookUrl?: string;
+  /** Token de BotFather para Telegram. */
+  botToken?: string;
+  /** Chat destino de Telegram. */
+  chatId?: string;
+  enabled: boolean;
+  notifyApprovals: boolean;
+  notifyRoutines: boolean;
+  notifyDone: boolean;
+}
+
+export interface ConnectorDraft {
+  id?: string;
+  kind: ConnectorKind;
+  label: string;
+  webhookUrl?: string;
+  botToken?: string;
+  chatId?: string;
+  enabled?: boolean;
+  notifyApprovals?: boolean;
+  notifyRoutines?: boolean;
+  notifyDone?: boolean;
+}
+
 export interface UserWorkspace {
   initialized: boolean;
   agents: Agent[];
@@ -225,6 +264,12 @@ export interface UserWorkspace {
   fastMode?: boolean;
   /** Modo silencioso global de herramientas (salvo errores/pendientes). */
   silentTools?: boolean;
+  /** Idioma de la interfaz. */
+  language?: 'es' | 'en';
+  /** Si el usuario ya completó (o cerró) el onboarding inicial. */
+  onboardingCompleted?: boolean;
+  /** Conectores de notificaciones salientes configurados localmente. */
+  connectors?: ConnectorConfig[];
 }
 
 export interface Profile {

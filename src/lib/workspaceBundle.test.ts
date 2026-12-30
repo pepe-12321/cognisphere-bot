@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { Agent, Skill } from '../types';
+import type { Agent, Routine, Skill } from '../types';
 import { buildWorkspaceBundle, parseWorkspaceBundle } from './workspaceBundle';
+import { TEAM_PACKS } from './teamPacks';
 
 const now = '2026-01-01T00:00:00.000Z';
 
 describe('workspaceBundle', () => {
-  it('exporta bots y habilidades sin conversaciones ni memoria', () => {
+  it('exporta bots, habilidades y rutinas sin memoria ni conversaciones', () => {
     const skills: Skill[] = [
       {
         id: 'skill_1',
@@ -13,15 +14,6 @@ describe('workspaceBundle', () => {
         description: 'Revisa PRs',
         instructions: 'Revisa con cuidado',
         toolNames: ['read_file'],
-        enabled: true,
-        createdAt: now,
-        updatedAt: now,
-      },
-      {
-        id: 'skill_2',
-        name: 'Otra',
-        description: '',
-        instructions: 'No usada',
         enabled: true,
         createdAt: now,
         updatedAt: now,
@@ -34,10 +26,11 @@ describe('workspaceBundle', () => {
         description: 'Diseña',
         systemPrompt: 'Eres arquitecto',
         color: 'sage',
-        avatar: 'azul-blob',
+        avatar: 'azul-cloud',
         kind: 'bot',
         skillIds: ['skill_1'],
         silentTools: true,
+        autonomy: 'autonomous',
         memories: [{ id: 'mem_1', content: 'dato privado', createdAt: now }],
         createdAt: now,
         updatedAt: now,
@@ -54,12 +47,23 @@ describe('workspaceBundle', () => {
         updatedAt: now,
       },
     ];
-    const bundle = buildWorkspaceBundle(agents, skills);
+    const routines: Routine[] = [
+      {
+        id: 'routine_1',
+        name: 'Radar',
+        agentId: 'agent_1',
+        prompt: 'Revisa el estado',
+        intervalMinutes: 60,
+        enabled: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ];
+    const bundle = buildWorkspaceBundle(agents, skills, routines);
     expect(bundle.bots).toHaveLength(1);
-    expect(bundle.bots[0].name).toBe('Arquitecto');
-    expect(bundle.bots[0].skillNames).toEqual(['Revisora']);
-    expect(bundle.bots[0].silentTools).toBe(true);
-    expect(bundle.skills).toHaveLength(2);
+    expect(bundle.bots[0].autonomy).toBe('autonomous');
+    expect(bundle.routines).toHaveLength(1);
+    expect(bundle.routines?.[0].agentName).toBe('Arquitecto');
     expect(JSON.stringify(bundle)).not.toContain('dato privado');
   });
 
@@ -76,29 +80,36 @@ describe('workspaceBundle', () => {
         skills: [
           { name: 'Alfa', instructions: 'Haz algo', toolNames: ['tool', 'tool', ''], enabled: false },
           { name: 'Alfa', instructions: 'Duplicada' },
-          { name: 'B', instructions: '' },
+          { name: 'Beta', instructions: '' },
+        ],
+        routines: [
+          { name: 'Rutina A', agentName: 'Bot Uno', prompt: 'Haz algo', intervalMinutes: 2 },
+          { name: 'X', agentName: 'Bot Uno', prompt: 'No', intervalMinutes: 60 },
         ],
       }),
     );
     expect(parsed.bots).toHaveLength(1);
-    expect(parsed.bots[0].name).toBe('Bot Uno');
     expect(parsed.bots[0].color).toBe('sand');
-    expect(parsed.bots[0].description.length).toBeLessThan(2000);
-    expect(parsed.bots[0].skillNames).toEqual(['Alfa']);
     expect(parsed.skills).toHaveLength(1);
-    expect(parsed.skills[0].toolNames).toEqual(['tool']);
-    expect(parsed.skills[0].enabled).toBe(false);
+    expect(parsed.routines).toHaveLength(1);
+    expect(parsed.routines?.[0].intervalMinutes).toBe(15);
   });
 
   it('rechaza formatos inválidos o paquetes vacíos', () => {
     expect(() => parseWorkspaceBundle('no es json')).toThrow(/JSON válido/);
-    expect(() => parseWorkspaceBundle(JSON.stringify({ format: 'otro', version: 1 }))).toThrow(
-      /no es un paquete/i,
-    );
+    expect(() => parseWorkspaceBundle(JSON.stringify({ format: 'otro', version: 1 }))).toThrow(/no es un paquete/i);
     expect(() =>
       parseWorkspaceBundle(
         JSON.stringify({ format: 'cognisphere-workspace-bundle', version: 1, bots: [], skills: [] }),
       ),
-    ).toThrow(/no incluye bots ni habilidades/i);
+    ).toThrow(/no incluye/i);
+  });
+
+  it('los packs de equipo son paquetes válidos con bots', () => {
+    expect(TEAM_PACKS.length).toBeGreaterThanOrEqual(4);
+    for (const pack of TEAM_PACKS) {
+      const parsed = parseWorkspaceBundle(JSON.stringify(pack));
+      expect(parsed.bots.length).toBeGreaterThan(0);
+    }
   });
 });

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Bot,
+  Smartphone,
   Brain,
   Check,
   ChevronDown,
@@ -22,6 +23,7 @@ import type { ToolCall, ToolCallStatus, ToolKind } from '../../types';
 import { cn, copyToClipboard } from '../../lib/utils';
 import { previewToolOutput } from '../../lib/toolOutput';
 import { DiffViewer } from './DiffViewer';
+import { RemoteApprovalShare } from './RemoteApprovalShare';
 import { Button } from '../ui/Button';
 
 const KIND_ICONS: Record<ToolKind, LucideIcon> = {
@@ -105,6 +107,7 @@ export function ToolCallCard({
     defaultExpanded ?? (call.status === 'pending' || call.kind === 'agent'),
   );
   const [questionAnswer, setQuestionAnswer] = useState('');
+  const [remoteOpen, setRemoteOpen] = useState(false);
   const [editingPlan, setEditingPlan] = useState(false);
   const [editedPlan, setEditedPlan] = useState(call.input ?? '');
   const [showFullOutput, setShowFullOutput] = useState(false);
@@ -448,6 +451,16 @@ export function ToolCallCard({
                   </Button>
                 ) : null}
                 <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setRemoteOpen((value) => !value)}
+                  className="h-8 rounded-full border-line-strong bg-transparent px-3.5 text-[12px] text-ink hover:bg-hover"
+                >
+                  <Smartphone className="h-3.5 w-3.5" />
+                  Remoto E2EE
+                </Button>
+                <Button
                   size="sm"
                   variant="secondary"
                   onClick={() => onReject?.()}
@@ -473,6 +486,14 @@ export function ToolCallCard({
                 </Button>
               </div>
             </div>
+          ) : null}
+
+          {waitingApproval && remoteOpen ? (
+            <RemoteApprovalShare
+              call={call}
+              onApprove={() => onApprove?.(undefined)}
+              onReject={() => onReject?.()}
+            />
           ) : null}
 
           {call.status === 'rejected' || call.status === 'expired' ? (

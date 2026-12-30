@@ -11,6 +11,7 @@ import { ChatHistoryModal } from '../chat/ChatHistoryModal';
 import { ChatView } from '../chat/ChatView';
 import { ProjectModal } from '../projects/ProjectModal';
 import { SettingsView } from '../settings/SettingsView';
+import { OnboardingModal } from '../onboarding/OnboardingModal';
 import { CommandPalette } from './CommandPalette';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
@@ -20,7 +21,7 @@ type GroupEditorState = { mode: 'create' } | { mode: 'edit'; group: Agent } | nu
 
 export function AppShell() {
   const toast = useToast();
-  const { workspace, currentAgent, activeConversation, agentConversations, actions } = useWorkspace();
+  const { workspace, currentAgent, activeConversation, agentConversations, language, actions } = useWorkspace();
 
   const [view, setView] = useState<'chat' | 'settings'>('chat');
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -32,6 +33,12 @@ export function AppShell() {
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [conversationToDelete, setConversationToDelete] = useState<Conversation | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = language;
+    }
+  }, [language]);
 
   useEffect(() => {
     const handleNotice = (event: Event) => {
@@ -310,6 +317,7 @@ export function AppShell() {
       ) : null}
 
       <ProjectModal open={projectsOpen} onClose={() => setProjectsOpen(false)} />
+      <OnboardingModal />
 
       <CommandPalette
         open={paletteOpen}

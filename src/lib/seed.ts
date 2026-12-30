@@ -1,4 +1,5 @@
 import type { Agent, Conversation, UserWorkspace } from '../types';
+import { detectPreferredLanguage } from './i18n';
 import { generateId } from './utils';
 
 function seedAgent(
@@ -9,6 +10,7 @@ function seedAgent(
     ...input,
     id: generateId('agent'),
     kind: 'bot',
+    autonomy: 'assisted',
     createdAt: now,
     updatedAt: now,
   };
@@ -70,6 +72,9 @@ export function createStarterWorkspace(): UserWorkspace {
     opencodeEnabled: true,
     fastMode: true,
     silentTools: false,
+    language: detectPreferredLanguage(),
+    onboardingCompleted: false,
+    connectors: [],
   };
 }
 
@@ -86,5 +91,8 @@ export function createEmptyWorkspace(): UserWorkspace {
     opencodeEnabled: true,
     fastMode: true,
     silentTools: false,
+    language: detectPreferredLanguage(),
+    onboardingCompleted: false,
+    connectors: [],
   };
 }

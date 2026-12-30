@@ -1,4 +1,4 @@
-import type { Agent, AgentColor, Skill } from '../types';
+import type { Agent, AgentColor, Routine, Skill } from '../types';
 import { LIMITS } from './constants';
 
 export interface WorkspaceBundleBot {
@@ -8,7 +8,16 @@ export interface WorkspaceBundleBot {
   color: AgentColor;
   avatar?: string;
   silentTools?: boolean;
+  autonomy?: 'supervised' | 'assisted' | 'autonomous';
   skillNames: string[];
+}
+
+export interface WorkspaceBundleRoutine {
+  name: string;
+  agentName: string;
+  prompt: string;
+  intervalMinutes: number;
+  enabled: boolean;
 }
 
 export interface WorkspaceBundleSkill {
@@ -25,11 +34,13 @@ export interface WorkspaceBundle {
   exportedAt: string;
   bots: WorkspaceBundleBot[];
   skills: WorkspaceBundleSkill[];
+  routines?: WorkspaceBundleRoutine[];
 }
 
 const COLORS: AgentColor[] = ['amber', 'sage', 'clay', 'slate', 'plum', 'sand'];
 const MAX_BUNDLE_BOTS = 80;
 const MAX_BUNDLE_SKILLS = 80;
+const MAX_BUNDLE_ROUTINES = 30;
 const MAX_TOOL_NAMES = 30;
 
 function cleanString(value: unknown, max: number): string {
@@ -82,6 +93,10 @@ function cleanBot(raw: unknown): WorkspaceBundleBot | null {
     color,
     avatar: avatar || undefined,
     silentTools: typeof candidate.silentTools === 'boolean' ? candidate.silentTools : undefined,
+    autonomy:
+      candidate.autonomy === 'assisted' || candidate.autonomy === 'autonomous'
+        ? candidate.autonomy
+        : undefined,
     skillNames: Array.isArray(candidate.skillNames)
       ? Array.from(
           new Set(
@@ -96,14 +111,18 @@ function cleanBot(raw: unknown): WorkspaceBundleBot | null {
 }
 
 /** Construye un paquete portable con bots y habilidades, sin memoria ni conversaciones. */
-export function buildWorkspaceBundle(agents: Agent[], skills: Skill[]): WorkspaceBundle {
+export function buildWorkspaceBundle(
+  agents: Agent[],
+  skills: Skill[],
+  routines: Routine[] = [],
+): WorkspaceBundle {
   const enabledSkills = skills.filter((skill) => skill.name.trim().length >= 2);
+  const bots = agents.filter((agent) => agent.kind !== 'group');
   return {
     format: 'cognisphere-workspace-bundle',
     version: 1,
     exportedAt: new Date().toISOString(),
-    bots: agents
-      .filter((agent) => agent.kind !== 'group')
+    bots: bots
       .slice(0, MAX_BUNDLE_BOTS)
       .map((agent) => {
         const granted =
@@ -117,6 +136,7 @@ export function buildWorkspaceBundle(agents: Agent[], skills: Skill[]): Workspac
           color: agent.color,
           avatar: agent.avatar,
           silentTools: agent.silentTools,
+          autonomy: agent.autonomy,
           skillNames: granted.map((skill) => skill.name).slice(0, 24),
         };
       }),
@@ -127,6 +147,23 @@ export function buildWorkspaceBundle(agents: Agent[], skills: Skill[]): Workspac
       toolNames: cleanToolNames(skill.toolNames ?? []),
       enabled: skill.enabled,
     })),
+    routines: routines
+      .map((routine) => {
+        const agent = bots.find((bot) => bot.id === routine.agentId);
+        if (!agent) return null;
+        const name = cleanString(routine.name, 60);
+        const prompt = cleanString(routine.prompt, LIMITS.message);
+        if (name.length < 2 || !prompt) return null;
+        return {
+          name,
+          agentName: agent.name,
+          prompt,
+          intervalMinutes: Math.min(10080, Math.max(15, Math.round(routine.intervalMinutes || 60))),
+          enabled: routine.enabled !== false,
+        };
+      })
+      .filter((routine): routine is WorkspaceBundleRoutine => routine !== null)
+      .slice(0, MAX_BUNDLE_ROUTINES),
   };
 }
 
@@ -163,8 +200,29 @@ export function parseWorkspaceBundle(raw: string): WorkspaceBundle {
     .map(cleanBot)
     .filter((bot): bot is WorkspaceBundleBot => bot !== null)
     .slice(0, MAX_BUNDLE_BOTS);
-  if (bots.length === 0 && uniqueSkills.length === 0) {
-    throw new Error('El paquete no incluye bots ni habilidades válidas.');
+  const routines = (Array.isArray(candidate.routines) ? candidate.routines : [])
+    .map((raw) => {
+      if (!raw || typeof raw !== 'object') return null;
+      const item = raw as Partial<WorkspaceBundleRoutine>;
+      const name = cleanString(item.name, 60);
+      const prompt = cleanString(item.prompt, LIMITS.message);
+      const agentName = cleanString(item.agentName, LIMITS.agentName);
+      if (name.length < 2 || !prompt || agentName.length < 2) return null;
+      const interval = Number(item.intervalMinutes);
+      return {
+        name,
+        agentName,
+        prompt,
+        intervalMinutes: Number.isFinite(interval)
+          ? Math.min(10080, Math.max(15, Math.round(interval)))
+          : 60,
+        enabled: item.enabled !== false,
+      } satisfies WorkspaceBundleRoutine;
+    })
+    .filter((routine): routine is WorkspaceBundleRoutine => routine !== null)
+    .slice(0, MAX_BUNDLE_ROUTINES);
+  if (bots.length === 0 && uniqueSkills.length === 0 && routines.length === 0) {
+    throw new Error('El paquete no incluye bots, habilidades ni rutinas válidas.');
   }
   return {
     format: 'cognisphere-workspace-bundle',
@@ -172,6 +230,7 @@ export function parseWorkspaceBundle(raw: string): WorkspaceBundle {
     exportedAt: cleanString(candidate.exportedAt, 40) || new Date().toISOString(),
     bots,
     skills: uniqueSkills,
+    routines,
   };
 }
 
