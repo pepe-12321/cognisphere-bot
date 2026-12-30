@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 
 use crate::mcp_client::{self, McpRuntimeServer, McpServerInput};
 
@@ -809,6 +809,7 @@ pub fn import_to_cognisphere(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     fn runtime_server(name: &str, transport: &str) -> McpRuntimeServer {
         McpRuntimeServer {
