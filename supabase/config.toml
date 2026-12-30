@@ -5,15 +5,23 @@ project_id = "cognisphere-bot"
 
 [auth]
 # URLs de retorno:
-#  - recuperación de contraseña (app de escritorio y desarrollo web)
-#  - callback OAuth de Google y GitHub (escritorio y web)
-site_url = "http://localhost:1420"
+#  - recuperación de contraseña (app de escritorio, web y desarrollo local)
+#  - callback OAuth de Google y GitHub (escritorio, web y desarrollo local)
+site_url = "https://cognisphere-bot.vercel.app"
 additional_redirect_urls = [
   "cognisphere://auth/reset-password",
   "http://localhost:1420/reset-password",
   "cognisphere://auth/callback",
   "http://localhost:1420/auth/callback",
+  "https://cognisphere-bot.vercel.app/auth/callback",
+  "https://cognisphere-bot.vercel.app/reset-password",
+  "http://localhost:5173/auth/callback",
+  "http://localhost:5173/reset-password",
 ]
+
+[auth.email]
+# Registro sin confirmación por correo durante la beta para reducir fricción.
+enable_confirmations = false
 
 # Proveedores OAuth. Los Client Secret nunca se guardan en el repositorio:
 # se pasan por entorno al empujar la configuración con `supabase config push`.
