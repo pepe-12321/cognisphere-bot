@@ -9,7 +9,7 @@ agents, prompts, conversations and messages are stored on your machine.
 > **Official website:** [cognisphere-bot.vercel.app](https://cognisphere-bot.vercel.app) ·
 > **Website (source):** [github.com/pepe-12321/cognisphere-web](https://github.com/pepe-12321/cognisphere-web)
 
-> **Current status · v0.1 · Local-first + BYOK + MCP + OpenCode.** The app is
+> **Current status · v0.1.1 · Local-first + BYOK + MCP + OpenCode.** The app is
 > strictly **Bring Your Own Keys**: each person adds their own keys for any
 > provider from Settings → BYOK (OpenRouter, OpenAI, Anthropic, Gemini, Groq,
 > Mistral, DeepSeek, xAI, Together, Fireworks, Cerebras, NVIDIA, local
@@ -93,6 +93,10 @@ agents, prompts, conversations and messages are stored on your machine.
   - If the OpenCode CLI is installed and a folder is linked, tasks classified
     as coding are delegated to **OpenCode** (`opencode run --format json
     --standalone --auto`) with your configuration and your OpenCode MCP servers.
+  - **MCP bridge with OpenCode:** Cognisphere can share its enabled MCP servers
+    with each OpenCode run (temporary 0600 config via `OPENCODE_CONFIG`, deleted
+    afterwards) and detect/import the MCP servers configured in OpenCode
+    (`opencode.json` / `opencode.jsonc`) into the encrypted local MCP store.
   - Each run asks for explicit approval and shows OpenCode texts and tools in
     the chat as cards (`read`, `write`, `edit`, `bash`, `grep`, `glob`…).
   - The OpenCode session id is kept per conversation to continue work;

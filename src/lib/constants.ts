@@ -1,7 +1,7 @@
 import type { AgentColor } from '../types';
 
 export const APP_NAME = 'Cognisphere Bot';
-export const APP_VERSION = '0.1.0';
+export const APP_VERSION = '0.1.1';
 
 /** Versión vigente de los Términos y Condiciones que se registra en Supabase. */
 export const TERMS_VERSION = '1.1';

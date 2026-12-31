@@ -3,7 +3,7 @@
 
 [package]
 name = "cognisphere-bot"
-version = "0.1.0"
+version = "0.1.1"
 description = "Copiloto de desarrollo local-first para escritorio"
 authors = ["Cognisphere"]
 license = "MIT"
