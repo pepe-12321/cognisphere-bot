@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream, UdpSocket};
+use std::net::{Shutdown, TcpListener, TcpStream, UdpSocket};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -208,10 +208,15 @@ fn send_response(stream: &mut TcpStream, status: &str, content_type: &str, body:
     );
     let _ = stream.write_all(response.as_bytes());
     let _ = stream.flush();
+    let _ = stream.shutdown(Shutdown::Write);
 }
 
 fn read_request(stream: &mut TcpStream) -> Option<(String, String, String)> {
+    // En macOS el socket aceptado puede heredar O_NONBLOCK del listener; lo
+    // forzamos a bloqueante con timeout para no cerrar antes de leer la petición.
+    let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
+    let deadline = Instant::now() + Duration::from_secs(4);
     let mut buffer = Vec::new();
     let mut chunk = [0u8; 2048];
     let mut header_end = None;
@@ -227,6 +232,17 @@ fn read_request(stream: &mut TcpStream) -> Option<(String, String, String)> {
                     header_end = Some(pos + 4);
                     break;
                 }
+            }
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ) =>
+            {
+                if Instant::now() >= deadline {
+                    break;
+                }
+                continue;
             }
             Err(_) => break,
         }
@@ -251,6 +267,17 @@ fn read_request(stream: &mut TcpStream) -> Option<(String, String, String)> {
         match stream.read(&mut chunk) {
             Ok(0) => break,
             Ok(n) => body.extend_from_slice(&chunk[..n]),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ) =>
+            {
+                if Instant::now() >= deadline {
+                    break;
+                }
+                continue;
+            }
             Err(_) => break,
         }
     }
@@ -265,6 +292,7 @@ fn read_request(stream: &mut TcpStream) -> Option<(String, String, String)> {
 }
 
 fn handle_connection(mut stream: TcpStream, token: &str, shared: &SharedSession) {
+    let _ = stream.set_nonblocking(false);
     let Some((method, path, body)) = read_request(&mut stream) else {
         return;
     };

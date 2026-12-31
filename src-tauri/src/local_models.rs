@@ -127,7 +127,10 @@ fn hardware_info() -> HardwareInfo {
     let cpu_cores = std::thread::available_parallelism()
         .map(|value| value.get() as u32)
         .unwrap_or(1);
+    #[cfg(target_os = "linux")]
     let mut total_memory_mb = 0u64;
+    #[cfg(not(target_os = "linux"))]
+    let total_memory_mb = 0u64;
     #[cfg(target_os = "linux")]
     {
         if let Ok(contents) = std::fs::read_to_string("/proc/meminfo") {
