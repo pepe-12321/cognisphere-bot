@@ -16,6 +16,7 @@
 - **Espacios de equipo cifrados** (Argon2id + AES-256-GCM) con sincronización manual opt-in.
 - **Aprobaciones remotas E2EE** por LAN para aprobar/rechazar desde el móvil con AES-GCM.
 - **Conectores** Slack, Discord y Telegram con notificaciones de aprobaciones, rutinas y respuestas.
+- **BYOK simplificado:** el modal de proveedor pide solo Proveedor, Modelo y API key (los ajustes técnicos desaparecen; proveedor personalizado añade solo la URL base).
 - **Web:** captura de email para móviles con handoff al escritorio, badge “Open source MIT · local-first”, tests web y mejoras de CSP/contraste.
 
 ## Correcciones incluidas
